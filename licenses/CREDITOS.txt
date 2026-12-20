@@ -6,7 +6,8 @@ LAME: https://lame.sourceforge.io/
 Código fuente de la versión distribuida: https://registry.npmjs.org/lamejs/-/lamejs-1.2.1.tgz
 Aviso de la biblioteca: lame.LICENSE.txt
 Texto de la LGPL 3 y de la GPL 3 a la que remite: LGPL-3.0-only.txt
-El codificador sin modificaciones se distribuye por separado en lame.all.js.
+El codificador se distribuye sin modificaciones. La web sirve lame.all.js por separado.
+El paquete portátil incluye la distribución lame.min.js dentro de su worker.
 
 Tipografía: Press Start 2P, distribuida bajo la SIL Open Font License.
 Proyecto: https://fontsource.org/fonts/press-start-2p

@@ -32,6 +32,7 @@ let animation;
 let loadRequest = 0;
 let playbackRequest = 0;
 let exportingMp3 = false;
+let portableEncoder;
 const volumeKey = "audioedithor-listening-volume";
 const effectControls = [ui["fade-in"], ui["fade-out"], ui.normalize, ui["gain-db"], ui["gain-submit"]];
 
@@ -700,9 +701,13 @@ ui["export-mp3"].addEventListener("click", async () => {
   updateExportControls();
   status(`Codificando MP3 a ${bitrate} kbps…`);
   let worker;
+  let workerUrl;
   try {
     const audio = await mp3Channels();
-    worker = new Worker(new URL("./mp3-worker.js", import.meta.url));
+    if (portableEncoder) {
+      workerUrl = URL.createObjectURL(new Blob([portableEncoder], { type: "text/javascript" }));
+    }
+    worker = new Worker(workerUrl ?? "./mp3-worker.js");
     const blob = await new Promise((resolve, reject) => {
       worker.onmessage = ({ data }) => {
         if (data.blob) resolve(data.blob);
@@ -720,12 +725,13 @@ ui["export-mp3"].addEventListener("click", async () => {
     status(`No se pudo exportar el MP3. ${error.message}`, true);
   } finally {
     worker?.terminate();
+    if (workerUrl) URL.revokeObjectURL(workerUrl);
     exportingMp3 = false;
     updateExportControls();
   }
 });
 
-if ("serviceWorker" in navigator) {
+if (location.protocol !== "file:" && "serviceWorker" in navigator) {
   navigator.serviceWorker.register("./sw.js").catch(error => console.warn("No se pudo activar el modo sin conexión.", error));
 }
 
@@ -735,13 +741,14 @@ document.fonts?.ready.then(() => {
   draw();
 });
 
-try {
-  const wasm = await import("./pkg/audio_edithor.js");
-  await wasm.default();
-  AudioClip = wasm.AudioClip;
-  ui.open.disabled = false;
-  ui["btn-open-empty"].disabled = false;
-  status("");
-} catch (error) {
-  status(`No se pudo iniciar el motor WebAssembly. ${error.message}`, true);
+export async function initialize(load, bundledEncoder) {
+  try {
+    AudioClip = await load();
+    portableEncoder = bundledEncoder;
+    ui.open.disabled = false;
+    ui["btn-open-empty"].disabled = false;
+    status("");
+  } catch (error) {
+    status(`No se pudo iniciar el motor WebAssembly. ${error.message}`, true);
+  }
 }

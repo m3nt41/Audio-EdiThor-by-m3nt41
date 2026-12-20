@@ -10,9 +10,11 @@
     "lamejs": "1.2.1"
   },
   "devDependencies": {
+    "esbuild": "0.28.2",
     "wasm-pack": "0.15.2"
   },
   "allowScripts": {
+    "esbuild@0.28.2": true,
     "wasm-pack@0.15.2": true
   }
 }

@@ -1,5 +1,5 @@
 // El codificador se distribuye como una dependencia separada de AudioEdiThor.
-importScripts("./vendor/lame.all.js");
+if (typeof lamejs === "undefined") importScripts("./vendor/lame.all.js");
 
 const blockSize = 1152;
 

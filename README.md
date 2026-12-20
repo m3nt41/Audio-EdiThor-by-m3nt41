@@ -2,7 +2,11 @@
 
 Editor de audio en el navegador. El motor Rust compilado a WebAssembly calcula la forma de onda, aplica las ediciones y genera WAV PCM de 16 bits. Web Audio abre y reproduce archivos localmente. La exportación MP3 ofrece 128, 192 y 320 kbps.
 
-## Probar en local
+## Abrir con doble clic
+
+Abre `index.html` desde la carpeta del proyecto. El paquete de `portable/` incorpora el motor, la fuente y el codificador MP3 para trabajar directamente en el navegador sin servidor ni conexión. Mantén los archivos de la carpeta juntos.
+
+## Compilar y probar la versión web
 
 Con Rust, Node.js y Python disponibles, ejecuta estos comandos desde la raíz.
 
@@ -12,6 +16,8 @@ npm ci
 npm run build
 python -m http.server 5500 --bind 127.0.0.1 --directory dist
 ```
+
+`npm run build` regenera la carpeta `dist/` y el paquete de `portable/`.
 
 Abre [localhost:5500](http://127.0.0.1:5500). Arrastra un audio, marca un tramo en la onda y elige **Conservar selección** o **Eliminar selección**. Puedes volver hasta 20 pasos con **Deshacer** (`Ctrl+Z` o `⌘Z`), escuchar el resultado y descargarlo con **Exportar WAV**.
 

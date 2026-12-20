@@ -38,7 +38,7 @@ AudioEdiThor comparte la familia de nombres con WebEdiThor. La versión anterior
 - [x] Habilitar la instalación como PWA desde la misma web.
 - [x] Guardar localmente Wasm, fuente, codificador y recursos de la app. Se verificó una recarga sin conexión seguida de recorte y exportación a WAV y MP3.
 
-La edición portable para abrir con doble clic queda como opción posterior.
+- [x] Abrir el `index.html` directamente mediante `file://`, con el motor, la fuente y el codificador MP3 incorporados en el paquete portátil.
 
 ## Seguimiento
 
@@ -48,6 +48,7 @@ La edición portable para abrir con doble clic queda como opción posterior.
 - **Build de publicación.** Pasaron cinco pruebas Rust, la compilación Wasm y `npm ci` + `npm run build`. En Chrome se verificaron WAV, MP3, FLAC, Ogg Vorbis, M4A/AAC y Opus como entradas, la salida MP3 en las tres calidades, el loop, los bordes, el zoom y los atajos. A 375 px, la selección táctil y el gesto de dos dedos funcionaron sin desbordamiento horizontal. Chrome no reportó impedimentos de instalación en un perfil normal.
 - **Audio largo.** En la prueba final, un WAV estéreo de 120 s tardó aproximadamente 4,2 s en cargar, incluida su transferencia a Chrome. Aplicar un fade tardó aproximadamente 0,15 s y se pudo deshacer.
 - **Paridad visual.** En Chrome, las capturas del editor original y de AudioEdiThor coincidieron debajo de la cabecera a 1534 y 375 px de ancho, con la onda vacía y con el mismo WAV cargado. La cabecera muestra el nombre AudioEdiThor.
+- **Apertura por doble clic.** Se abrió el `index.html` por `file://` en Firefox y Chrome con la red bloqueada. Se verificaron la fuente, la apertura desde el botón central, el recorte, la reproducción y la exportación WAV y MP3. En Firefox se repitió la comparación visual contra el original en escritorio y móvil, con coincidencia debajo de la cabecera.
 - **Pendiente de publicación.** Vercel CLI requiere volver a iniciar sesión. Confirmar el subdominio antes de asignarlo, realizar el despliegue y completar las comprobaciones de DNS, HTTPS e indexación.
 
 Actualizar las casillas y las verificaciones de este archivo en cada entrega.
