@@ -1,0 +1,99 @@
+:root {
+  color-scheme: dark;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  background: #101019;
+  color: #e9f2ee;
+  --panel: #191a27;
+  --border: #3a3e55;
+  --accent: #a8ff72;
+  --muted: #b6bacb;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body { margin: 0; }
+
+.editor {
+  margin: clamp(1rem, 7vh, 5rem) auto;
+  width: min(calc(100% - 2rem), 64rem);
+  padding: clamp(1rem, 3vw, 2rem);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  box-shadow: 5px 5px 0 #08080d;
+}
+
+.topbar, .track-meta, .controls, .button-group {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .65rem;
+}
+
+.topbar { margin-bottom: 2rem; }
+
+h1 {
+  margin: 0;
+  font-size: clamp(1.45rem, 5vw, 2.4rem);
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+button {
+  padding: .65rem .8rem;
+  border: 1px solid var(--border);
+  background: #242638;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  min-height: 2.75rem;
+}
+
+button:not(:disabled):hover { border-color: var(--accent); }
+button:focus-visible, input:focus-visible { outline: 2px solid #70dcff; outline-offset: 3px; }
+button:disabled { opacity: .5; cursor: default; }
+button.primary { background: var(--accent); color: #13200d; border-color: var(--accent); }
+
+.track-meta {
+  margin: .6rem 0;
+  color: var(--muted);
+  font-size: .875rem;
+}
+
+#filename { overflow-wrap: anywhere; }
+
+.track {
+  position: relative;
+  border: 1px solid var(--border);
+  background: #0e101a;
+}
+
+.track.dragging { border-color: var(--accent); }
+
+canvas {
+  width: 100%;
+  height: clamp(9rem, 30vh, 18rem);
+  display: block;
+}
+
+.track.loaded canvas {
+  touch-action: none;
+  cursor: crosshair;
+}
+
+#empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  pointer-events: none;
+  padding: 1rem;
+  text-align: center;
+}
+
+#position { width: 100%; margin: .65rem 0 0; accent-color: var(--accent); }
+.controls { border-top: 1px solid var(--border); padding-top: 1rem; margin-top: 1.25rem; }
+#status { color: var(--muted); font-size: .875rem; margin: 1rem 0 0; min-height: 1.2em; }
+#status.error { color: #ffa19e; }
