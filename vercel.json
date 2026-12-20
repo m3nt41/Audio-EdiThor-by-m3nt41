@@ -4,6 +4,14 @@
   "installCommand": "npm ci",
   "buildCommand": "bash scripts/vercel-build.sh",
   "outputDirectory": "dist",
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "audio-edithor-by-m3nt41.vercel.app" }],
+      "destination": "https://audioedithor.m3nt41.com/:path*",
+      "permanent": true
+    }
+  ],
   "headers": [
     {
       "source": "/sw.js",

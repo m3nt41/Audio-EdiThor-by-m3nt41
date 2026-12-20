@@ -37,8 +37,12 @@ const fontFace = `@font-face {
 
 let html = await readFile(resolve(root, "index.html"), "utf8");
 let metadata = "";
-if (process.env.SITE_URL) {
-  const site = new URL(process.env.SITE_URL);
+const productionHost = process.env.VERCEL_ENV === "production"
+  ? process.env.VERCEL_PROJECT_PRODUCTION_URL
+  : undefined;
+const siteUrl = process.env.SITE_URL || (productionHost && `https://${productionHost}/`);
+if (siteUrl) {
+  const site = new URL(siteUrl);
   if (site.protocol !== "https:" || site.href !== `${site.origin}/`) {
     throw new Error("SITE_URL debe ser la raíz de un dominio HTTPS.");
   }

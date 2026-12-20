@@ -23,14 +23,14 @@ AudioEdiThor comparte la familia de nombres con WebEdiThor. La versión anterior
 - [x] Medir la respuesta con audios largos después de agregar el historial y preparar el despliegue estático con `vercel.json`.
 - [x] Reutilizar la maqueta, el CSS y el icono originales con el nombre AudioEdiThor. Mantener el botón de apertura en el centro de la onda vacía y el menú Exportar en la esquina superior derecha.
 - [x] Adaptar la imagen de vista previa del editor anterior al nombre AudioEdiThor.
-- [ ] Publicar la web estática en Vercel al completar el editor. Subdominio tentativo `audioedithor.m3nt41.com`. Confirmar el nombre, conectar el repo, configurar DNS y comprobar HTTPS. [Dominios personalizados de Vercel](https://vercel.com/docs/domains/working-with-domains/add-a-domain)
+- [x] Publicar la web estática en Vercel y comprobar HTTPS en `audioedithor.m3nt41.com`.
 
 ### SEO para la versión web
 
 - [x] Título descriptivo, descripción, Open Graph básico y texto en el HTML que explica qué hace el editor y dónde se procesa el audio.
-- [x] Generar canonical, URL de Open Graph e imagen absoluta cuando el build de producción recibe `SITE_URL`.
-- [ ] Definir `SITE_URL` en Vercel con el dominio definitivo y verificar los metadatos servidos.
-- [ ] Verificar que la portada de producción responde con HTTP 200, permite el rastreo y no lleva `noindex`. Mantener las vistas previas fuera del índice y redirigir las URLs de producción alternativas al dominio principal. [Cabeceras de Vercel](https://vercel.com/docs/headers/response-headers)
+- [x] Generar canonical, URL de Open Graph e imagen absoluta. El build toma el dominio de producción que informa Vercel y permite definirlo explícitamente con `SITE_URL`. [Variables de sistema de Vercel](https://vercel.com/docs/environment-variables/system-environment-variables)
+- [x] Verificar que la portada de producción responde con HTTP 200, permite el rastreo y no lleva `noindex`.
+- [ ] Comprobar en el despliegue el canonical, la imagen de Open Graph y la redirección permanente de la URL anterior de Vercel.
 - [ ] Verificar la propiedad en Google Search Console e inspeccionar y solicitar la indexación de la portada. Añadir sitemap si hay más páginas públicas que descubrir. Revisar después el estado de indexación. [Guía de Google Search Central](https://developers.google.com/search/docs/fundamentals/seo-starter-guide)
 
 ## Hito 4 · App instalable
@@ -50,6 +50,6 @@ AudioEdiThor comparte la familia de nombres con WebEdiThor. La versión anterior
 - **Paridad visual.** En Chrome, las capturas del editor original y de AudioEdiThor coincidieron debajo de la cabecera a 1534 y 375 px de ancho, con la onda vacía y con el mismo WAV cargado. La cabecera muestra el nombre AudioEdiThor.
 - **Apertura por doble clic.** Se abrió el `index.html` por `file://` en Firefox y Chrome con la red bloqueada. Se verificaron la fuente, la apertura desde el botón central, el recorte, la reproducción y la exportación WAV y MP3. En Firefox se repitió la comparación visual contra el original en escritorio y móvil, con coincidencia debajo de la cabecera.
 - **Duraciones.** La cabecera distingue el audio actual del original cuando cambian de duración. La selección muestra su longitud y sus límites con milisegundos. En Firefox se comprobó un recorte de 0,400 s contra la duración del WAV exportado y se verificaron Eliminar, Deshacer y abrir otro archivo.
-- **Pendiente de publicación.** Vercel CLI requiere volver a iniciar sesión. Confirmar el subdominio antes de asignarlo, realizar el despliegue y completar las comprobaciones de DNS, HTTPS e indexación.
+- **Indexación.** Pendiente de verificar la propiedad y solicitar la indexación en Google Search Console.
 
 Actualizar las casillas y las verificaciones de este archivo en cada entrega.
