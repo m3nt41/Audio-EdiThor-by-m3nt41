@@ -19,9 +19,17 @@ let filename;
 let position = 0;
 let selection;
 let drag;
+const touchPointers = new Map();
+let pinch;
+let keyboardSelection;
+let viewStart = 0;
+let viewLength = 0;
+let manualViewUntil = 0;
 let playback;
 let animation;
 let loadRequest = 0;
+let playbackRequest = 0;
+let exportingMp3 = false;
 const volumeKey = "audioedithor-listening-volume";
 const effectControls = [ui["fade-in"], ui["fade-out"], ui.normalize, ui["gain-db"], ui["gain-submit"]];
 
@@ -67,9 +75,69 @@ function updateTimeline() {
   ui.trim.disabled = !selection;
   ui.delete.disabled = !selection || selection.end - selection.start === clip.frames;
   ui.undo.disabled = !clip.can_undo;
+  ui["play-selection"].disabled = ui["clear-selection"].disabled = !selection;
+  ui.loop.disabled = !selection;
+  const zoomed = viewLength < clip.frames;
+  ui["zoom-in"].disabled = viewLength <= minimumView();
+  ui["zoom-out"].disabled = ui["zoom-reset"].disabled = !zoomed;
+  ui["zoom-selection"].disabled = !selection;
+  ui["zoom-level"].textContent = `×${(clip.frames / viewLength).toFixed(1)}`;
+  ui.pan.hidden = ui.pan.disabled = !zoomed;
+  ui.pan.max = clip.frames - viewLength;
+  ui.pan.value = viewStart;
 }
 
 let peaks;
+
+function minimumView() {
+  return Math.min(clip.frames, Math.ceil(sampleRate * .02));
+}
+
+function setViewport(start, length) {
+  const nextLength = Math.max(minimumView(), Math.min(clip.frames, Math.round(length)));
+  const nextStart = Math.max(0, Math.min(clip.frames - nextLength, Math.round(start)));
+  if (nextStart !== viewStart || nextLength !== viewLength) peaks = undefined;
+  viewLength = nextLength;
+  viewStart = nextStart;
+}
+
+function zoom(factor, anchor = .5) {
+  if (!clip) return;
+  const length = Math.max(minimumView(), Math.min(clip.frames, Math.round(viewLength * factor)));
+  setViewport(viewStart + anchor * (viewLength - length), length);
+  manualViewUntil = performance.now() + 1400;
+  update();
+}
+
+const ruler = ui.ruler.getContext("2d");
+const tickSteps = [.01, .02, .05, .1, .2, .5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600];
+
+function drawRuler(dpr) {
+  const bounds = ui.ruler.getBoundingClientRect();
+  const width = Math.round(ui.ruler.clientWidth * dpr);
+  const height = Math.round(bounds.height * dpr);
+  if (width < 1 || height < 1) return;
+  ui.ruler.width = width;
+  ui.ruler.height = height;
+  const start = viewStart / sampleRate;
+  const seconds = viewLength / sampleRate;
+  const units = width / seconds;
+  const step = tickSteps.find(value => value * units >= 100 * dpr) ?? 3600;
+  const minor = step / 5;
+  ruler.font = `${8 * dpr}px "Press Start 2P", monospace`;
+  ruler.textBaseline = "top";
+  for (let tick = Math.ceil(start / minor - 1e-9); tick * minor <= start + seconds + 1e-9; tick++) {
+    const major = tick % 5 === 0;
+    const time = tick * minor;
+    const x = Math.round((time - start) * units);
+    ruler.fillStyle = major ? "#a1a1ca" : "#2a2a5a";
+    ruler.fillRect(x, height * (major ? .6 : .8), Math.max(1, dpr), height);
+    if (major) {
+      const label = formatTime(Math.round(time * sampleRate));
+      ruler.fillText(step >= 1 ? label.slice(0, -3) : label, x + 4 * dpr, 3 * dpr);
+    }
+  }
+}
 
 function draw() {
   if (!clip) return;
@@ -82,16 +150,26 @@ function draw() {
     canvas.width = width;
     canvas.height = height;
   }
-  if (!peaks || peaks.length !== width * 2) peaks = clip.peaks(width);
+  if (!peaks || peaks.length !== width * 2) {
+    peaks = clip.peaks(width, viewStart, viewStart + viewLength);
+    drawRuler(window.devicePixelRatio);
+  }
 
   painter.clearRect(0, 0, width, height);
   painter.fillStyle = "#242638";
   painter.fillRect(0, Math.floor(height / 2), width, 1);
   if (selection) {
     painter.fillStyle = "#70dcff30";
-    const left = width * selection.start / clip.frames;
-    const right = width * selection.end / clip.frames;
-    painter.fillRect(left, 0, right - left, height);
+    const left = width * (selection.start - viewStart) / viewLength;
+    const right = width * (selection.end - viewStart) / viewLength;
+    painter.fillRect(Math.max(0, left), 0, Math.max(0, Math.min(width, right) - Math.max(0, left)), height);
+    painter.fillStyle = "#70dcff";
+    for (const edge of [left, right]) {
+      if (edge >= 0 && edge <= width) {
+        painter.fillRect(Math.min(width - 2, edge), 0, 2, height);
+        painter.fillRect(Math.max(0, Math.min(width - 6, edge - 3)), height / 2 - 10, 6, 20);
+      }
+    }
   }
   painter.fillStyle = waveColor;
   for (let x = 0; x < width; x++) {
@@ -101,7 +179,9 @@ function draw() {
     painter.fillRect(x, top, 1, Math.max(1, height * (max - min) * 0.45));
   }
   painter.fillStyle = cursorColor;
-  painter.fillRect(Math.min(width - 1, Math.round(width * position / clip.frames)), 0, 1, height);
+  if (position >= viewStart && position <= viewStart + viewLength) {
+    painter.fillRect(Math.min(width - 1, Math.round(width * (position - viewStart) / viewLength)), 0, 1, height);
+  }
 }
 
 function update() {
@@ -112,10 +192,15 @@ function update() {
 function playbackPosition() {
   if (!playback) return position;
   const elapsed = Math.floor((context.currentTime - playback.startedAt) * sampleRate);
-  return Math.min(playback.end, playback.start + Math.max(0, elapsed));
+  const frame = playback.start + Math.max(0, elapsed);
+  if (playback.looping && frame >= playback.end) {
+    return playback.rangeStart + (frame - playback.rangeStart) % (playback.end - playback.rangeStart);
+  }
+  return Math.min(playback.end, frame);
 }
 
 function stopPlayback() {
+  playbackRequest++;
   if (playback) {
     position = playbackPosition();
     const { source } = playback;
@@ -128,18 +213,13 @@ function stopPlayback() {
   ui.stop.disabled = !clip || position === 0;
 }
 
-async function togglePlayback() {
-  if (!clip) return;
-  if (playback) {
-    stopPlayback();
-    update();
-    return;
-  }
-
+async function startPlayback({ fromSelection = false, continueOutside = false } = {}) {
+  if (!clip || playback) return;
   const playingClip = clip;
+  const request = ++playbackRequest;
   try {
     await context.resume();
-    if (clip !== playingClip || playback) return;
+    if (clip !== playingClip || playback || request !== playbackRequest) return;
 
     if (!playbackBuffer) {
       const buffer = context.createBuffer(channelCount, clip.frames, sampleRate);
@@ -149,29 +229,39 @@ async function togglePlayback() {
       playbackBuffer = buffer;
     }
 
-    const end = selection?.end ?? clip.frames;
-    const start = selection
-      ? (position >= selection.start && position < end ? position : selection.start)
-      : (position < end ? position : 0);
+    const inside = selection && position >= selection.start && position < selection.end;
+    const range = continueOutside && !inside ? undefined : selection;
+    const end = range?.end ?? clip.frames;
+    const start = range && (fromSelection || !inside) ? range.start : position < end ? position : 0;
+    const looping = Boolean(range && ui.loop.checked);
     const source = context.createBufferSource();
     source.buffer = playbackBuffer;
     source.connect(monitorGain);
+    if (looping) {
+      source.loop = true;
+      source.loopStart = range.start / sampleRate;
+      source.loopEnd = end / sampleRate;
+    }
     source.onended = () => {
       if (playback?.source !== source) return;
       playback = undefined;
       source.disconnect();
       stopPlayback();
-      position = end;
-      ui.stop.disabled = false;
+      position = range?.start ?? 0;
+      ui.stop.disabled = position === 0;
       update();
     };
-    source.start(0, start / sampleRate, (end - start) / sampleRate);
-    playback = { source, start, end, startedAt: context.currentTime };
+    if (looping) source.start(0, start / sampleRate);
+    else source.start(0, start / sampleRate, (end - start) / sampleRate);
+    playback = { source, start, end, looping, rangeStart: range?.start, startedAt: context.currentTime };
     ui.play.textContent = "Pausar";
     ui.stop.disabled = false;
 
     function tick() {
       position = playbackPosition();
+      if (performance.now() >= manualViewUntil && (position < viewStart || position >= viewStart + viewLength)) {
+        setViewport(position - viewLength * .15, viewLength);
+      }
       update();
       animation = requestAnimationFrame(tick);
     }
@@ -179,6 +269,42 @@ async function togglePlayback() {
   } catch (error) {
     status(`No se pudo reproducir el audio. ${error.message}`, true);
   }
+}
+
+function togglePlayback() {
+  if (playback) {
+    stopPlayback();
+    update();
+  } else {
+    void startPlayback();
+  }
+}
+
+function seekTo(frame) {
+  keyboardSelection = undefined;
+  const wasPlaying = Boolean(playback);
+  stopPlayback();
+  position = frame;
+  if (position < viewStart || position > viewStart + viewLength) {
+    setViewport(position - viewLength / 2, viewLength);
+  }
+  ui.stop.disabled = position === 0;
+  update();
+  if (wasPlaying) void startPlayback({ continueOutside: true });
+}
+
+function refreshSelectionPlayback() {
+  if (playback && (playback.rangeStart !== undefined || (selection && ui.loop.checked))) {
+    stopPlayback();
+    void startPlayback();
+  }
+}
+
+function clearSelection() {
+  keyboardSelection = undefined;
+  selection = undefined;
+  refreshSelectionPlayback();
+  update();
 }
 
 async function loadFile(file) {
@@ -209,8 +335,11 @@ async function loadFile(file) {
     channelCount = decoded.numberOfChannels;
     playbackBuffer = decoded;
     filename = file.name;
-    peaks = selection = drag = undefined;
+    peaks = selection = drag = pinch = keyboardSelection = undefined;
+    touchPointers.clear();
     position = 0;
+    manualViewUntil = 0;
+    setViewport(0, clip.frames);
     ui.filename.textContent = filename;
     ui.filename.title = filename;
     ui["file-info"].hidden = false;
@@ -218,7 +347,8 @@ async function loadFile(file) {
     ui.format.textContent = `${sampleRate} Hz · ${channels}`;
     ui.empty.hidden = true;
     dropZone.classList.add("loaded");
-    ui.play.disabled = ui.export.disabled = ui.position.disabled = false;
+    ui.play.disabled = ui.position.disabled = false;
+    updateExportControls();
     for (const control of effectControls) control.disabled = false;
     ui.stop.disabled = true;
     status("Arrastra sobre la onda para seleccionar un tramo.");
@@ -233,36 +363,81 @@ async function loadFile(file) {
 function frameAt(event) {
   const bounds = canvas.getBoundingClientRect();
   const fraction = Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width));
-  return Math.round(fraction * clip.frames);
+  return Math.round(viewStart + fraction * viewLength);
+}
+
+function selectionEdge(event) {
+  if (!selection) return;
+  const bounds = canvas.getBoundingClientRect();
+  const reach = event.pointerType === "touch" ? 15 : 7;
+  function distance(frame) {
+    if (frame < viewStart || frame > viewStart + viewLength) return Infinity;
+    return Math.abs(event.clientX - bounds.left - bounds.width * (frame - viewStart) / viewLength);
+  }
+  const toStart = distance(selection.start);
+  const toEnd = distance(selection.end);
+  if (Math.min(toStart, toEnd) <= reach) return toStart <= toEnd ? "start" : "end";
 }
 
 function updateSelection(event) {
+  drag.moved ||= Math.abs(event.clientX - drag.x) >= 3;
+  if (!drag.moved) return;
   const frame = frameAt(event);
-  const moved = Math.abs(event.clientX - drag.x) >= 3;
-  selection = moved && frame !== drag.frame
+  selection = frame !== drag.frame
     ? { start: Math.min(frame, drag.frame), end: Math.max(frame, drag.frame) }
     : undefined;
-  position = selection?.start ?? frame;
+  if (!playback) position = selection?.start ?? frame;
   ui.stop.disabled = position === 0;
   update();
 }
 
 canvas.addEventListener("pointerdown", event => {
-  if (!clip || !event.isPrimary || event.button !== 0) return;
-  stopPlayback();
-  drag = { id: event.pointerId, frame: frameAt(event), x: event.clientX };
+  if (!clip || event.button !== 0) return;
+  if (event.pointerType === "touch") {
+    touchPointers.set(event.pointerId, event.clientX);
+    canvas.setPointerCapture(event.pointerId);
+    if (touchPointers.size === 2) {
+      const [left, right] = touchPointers.values();
+      const bounds = canvas.getBoundingClientRect();
+      const anchor = ((left + right) / 2 - bounds.left) / bounds.width;
+      pinch = { length: viewLength, frame: viewStart + anchor * viewLength, gap: Math.max(1, Math.abs(right - left)) };
+      drag = undefined;
+    }
+  }
+  if (!event.isPrimary) return;
+  keyboardSelection = undefined;
+  const edge = selectionEdge(event);
+  const frame = edge === "start" ? selection.end : edge === "end" ? selection.start : frameAt(event);
+  drag = { id: event.pointerId, frame, x: event.clientX, moved: false };
   canvas.setPointerCapture(event.pointerId);
-  updateSelection(event);
 });
 canvas.addEventListener("pointermove", event => {
+  if (touchPointers.has(event.pointerId)) touchPointers.set(event.pointerId, event.clientX);
+  if (pinch && touchPointers.size === 2) {
+    const [left, right] = touchPointers.values();
+    const bounds = canvas.getBoundingClientRect();
+    const anchor = ((left + right) / 2 - bounds.left) / bounds.width;
+    const length = Math.max(minimumView(), Math.min(clip.frames, pinch.length * pinch.gap / Math.max(1, Math.abs(right - left))));
+    setViewport(pinch.frame - anchor * length, length);
+    manualViewUntil = performance.now() + 1400;
+    update();
+    return;
+  }
   if (drag?.id === event.pointerId) updateSelection(event);
+  else if (!drag) canvas.classList.toggle("resize-edge", Boolean(selectionEdge(event)));
 });
 canvas.addEventListener("pointerup", event => {
   if (drag?.id !== event.pointerId) return;
   updateSelection(event);
+  if (drag.moved) refreshSelectionPlayback();
+  else seekTo(frameAt(event));
   drag = undefined;
 });
-canvas.addEventListener("lostpointercapture", () => { drag = undefined; });
+canvas.addEventListener("lostpointercapture", event => {
+  touchPointers.delete(event.pointerId);
+  if (touchPointers.size < 2) pinch = undefined;
+  if (drag?.id === event.pointerId) drag = undefined;
+});
 
 ui.open.addEventListener("click", () => ui.file.click());
 ui.file.addEventListener("change", () => {
@@ -285,27 +460,76 @@ document.addEventListener("drop", event => {
 });
 
 ui.position.addEventListener("input", () => {
-  stopPlayback();
-  position = Number(ui.position.value);
-  ui.stop.disabled = position === 0;
+  seekTo(Number(ui.position.value));
+});
+ui.position.addEventListener("keydown", event => {
+  if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+  event.preventDefault();
+  const direction = event.key === "ArrowLeft" ? -1 : 1;
+  const step = direction * Math.round(sampleRate / 10);
+  if (!event.shiftKey) {
+    seekTo(Math.max(0, Math.min(clip.frames, position + step)));
+    return;
+  }
+  keyboardSelection ??= { anchor: selection?.start ?? position, edge: selection?.end ?? position };
+  const { anchor, edge } = keyboardSelection;
+  const next = Math.max(0, Math.min(clip.frames, edge + step));
+  keyboardSelection.edge = next;
+  selection = anchor === next ? undefined : { start: Math.min(anchor, next), end: Math.max(anchor, next) };
+  refreshSelectionPlayback();
   update();
 });
-ui.play.addEventListener("click", () => void togglePlayback());
+ui.play.addEventListener("click", togglePlayback);
+ui["play-selection"].addEventListener("click", () => {
+  stopPlayback();
+  void startPlayback({ fromSelection: true });
+});
+ui["clear-selection"].addEventListener("click", clearSelection);
+ui.loop.addEventListener("change", () => {
+  if (!ui.loop.matches(":focus-visible")) ui.loop.blur();
+  refreshSelectionPlayback();
+});
+ui["zoom-in"].addEventListener("click", () => zoom(.5));
+ui["zoom-out"].addEventListener("click", () => zoom(2));
+ui["zoom-reset"].addEventListener("click", () => zoom(clip.frames / viewLength));
+ui["zoom-selection"].addEventListener("click", () => {
+  setViewport((selection.start + selection.end - Math.max(minimumView(), selection.end - selection.start)) / 2, selection.end - selection.start);
+  manualViewUntil = performance.now() + 1400;
+  update();
+});
+ui.pan.addEventListener("input", () => {
+  setViewport(Number(ui.pan.value), viewLength);
+  manualViewUntil = performance.now() + 1400;
+  update();
+});
+canvas.addEventListener("wheel", event => {
+  if (!clip || !event.ctrlKey) return;
+  event.preventDefault();
+  const bounds = canvas.getBoundingClientRect();
+  const anchor = Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width));
+  zoom(Math.exp(Math.max(-100, Math.min(100, event.deltaY)) * .009), anchor);
+}, { passive: false });
 ui.stop.addEventListener("click", () => {
   stopPlayback();
   position = 0;
+  if (viewStart > 0) setViewport(0, viewLength);
   ui.stop.disabled = true;
   update();
 });
 document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && ui["export-menu"].open) {
+    ui["export-menu"].open = false;
+    ui["export-menu"].querySelector("summary").focus();
+    return;
+  }
   if (!clip || event.repeat) return;
-  if (event.code === "Space" && !event.target.closest("button, input")) {
+  const focusedControl = event.target.closest("input:not([type=range]), select, :is(button, summary):focus-visible");
+  if (event.code === "Space" && !focusedControl) {
     event.preventDefault();
-    void togglePlayback();
+    togglePlayback();
   }
   if (event.key === "Escape" && selection) {
-    selection = undefined;
-    update();
+    clearSelection();
   }
   if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey &&
       event.key.toLowerCase() === "z" && !event.target.closest("input[type=number]") &&
@@ -313,6 +537,10 @@ document.addEventListener("keydown", event => {
     event.preventDefault();
     ui.undo.click();
   }
+});
+
+document.addEventListener("pointerdown", event => {
+  if (!ui["export-menu"].contains(event.target)) ui["export-menu"].open = false;
 });
 
 function applyEdit(edit, { nextPosition = 0, keepSelection = false } = {}) {
@@ -324,7 +552,8 @@ function applyEdit(edit, { nextPosition = 0, keepSelection = false } = {}) {
     }
     stopPlayback();
     playbackBuffer = peaks = undefined;
-    if (!keepSelection) selection = undefined;
+    if (!keepSelection) selection = keyboardSelection = undefined;
+    if (!keepSelection) setViewport(0, clip.frames);
     position = Math.min(keepSelection ? position : nextPosition, clip.frames);
     ui.stop.disabled = position === 0;
     status(message);
@@ -385,19 +614,113 @@ ui.gain.addEventListener("submit", event => {
   }, { keepSelection: true });
 });
 
+function downloadAudio(blob, extension, sourceName = filename) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `${sourceName.replace(/\.[^.]+$/, "") || sourceName}-editado.${extension}`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1_000);
+}
+
+function updateExportControls() {
+  ui.export.disabled = ui["export-mp3"].disabled = ui.bitrate.disabled = !clip || exportingMp3;
+  ui["export-progress"].hidden = !exportingMp3;
+}
+
 ui.export.addEventListener("click", () => {
   try {
-    const url = URL.createObjectURL(new Blob([clip.wav()], { type: "audio/wav" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${filename.replace(/\.[^.]+$/, "")}-editado.wav`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1_000);
+    downloadAudio(new Blob([clip.wav()], { type: "audio/wav" }), "wav");
+    ui["export-menu"].open = false;
     status("WAV generado.");
   } catch (error) {
     status(`No se pudo exportar el audio. ${error.message}`, true);
   }
 });
+
+async function mp3Channels() {
+  const count = Math.min(2, channelCount);
+  if ([32000, 44100, 48000].includes(sampleRate)) {
+    const channels = Array.from({ length: count }, (_, index) => {
+      const samples = new Float32Array(clip.frames);
+      clip.copy_channel_to(index, samples);
+      return samples;
+    });
+    return { channels, sampleRate };
+  }
+
+  const offline = new OfflineAudioContext(count, Math.ceil(clip.frames / sampleRate * 44100), 44100);
+  const source = offline.createBufferSource();
+  source.buffer = offline.createBuffer(count, clip.frames, sampleRate);
+  for (let index = 0; index < count; index++) {
+    clip.copy_channel_to(index, source.buffer.getChannelData(index));
+  }
+  source.connect(offline.destination);
+  source.start();
+  const resampled = await offline.startRendering();
+  const channels = Array.from({ length: count }, (_, index) => resampled.getChannelData(index));
+  return { channels, sampleRate: resampled.sampleRate };
+}
+
+ui["export-mp3"].addEventListener("click", async () => {
+  if (!clip || exportingMp3) return;
+  const sourceName = filename;
+  const bitrate = Number(ui.bitrate.value);
+  exportingMp3 = true;
+  ui["export-menu"].open = false;
+  ui["export-progress"].value = 0;
+  updateExportControls();
+  status(`Codificando MP3 a ${bitrate} kbps…`);
+  let worker;
+  try {
+    const audio = await mp3Channels();
+    worker = new Worker(new URL("./mp3-worker.js", import.meta.url));
+    const blob = await new Promise((resolve, reject) => {
+      worker.onmessage = ({ data }) => {
+        if (data.blob) resolve(data.blob);
+        else if (data.error) reject(new Error(data.error));
+        else ui["export-progress"].value = data.progress;
+      };
+      worker.onerror = error => reject(new Error(error.message || "No se pudo iniciar el codificador."));
+      worker.onmessageerror = () => reject(new Error("No se pudo recibir el MP3."));
+      worker.postMessage({ ...audio, bitrate }, audio.channels.map(channel => channel.buffer));
+    });
+    ui["export-progress"].value = 100;
+    downloadAudio(blob, "mp3", sourceName);
+    status(`MP3 generado a ${bitrate} kbps.`);
+  } catch (error) {
+    status(`No se pudo exportar el MP3. ${error.message}`, true);
+  } finally {
+    worker?.terminate();
+    exportingMp3 = false;
+    updateExportControls();
+  }
+});
+
+let installPrompt;
+window.addEventListener("beforeinstallprompt", event => {
+  event.preventDefault();
+  installPrompt = event;
+  ui.install.hidden = false;
+});
+ui.install.addEventListener("click", async () => {
+  const prompt = installPrompt;
+  installPrompt = undefined;
+  ui.install.hidden = true;
+  try {
+    if (prompt) await prompt.prompt();
+  } catch {
+    status("Abre el menú del navegador para instalar AudioEdiThor.");
+  }
+});
+window.addEventListener("appinstalled", () => {
+  installPrompt = undefined;
+  ui.install.hidden = true;
+});
+
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("./sw.js").catch(error => console.warn("No se pudo activar el modo sin conexión.", error));
+}
 
 new ResizeObserver(draw).observe(canvas);
 

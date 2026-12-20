@@ -82,8 +82,11 @@ mod browser {
             self.0.gain(start, end, db).map_err(JsError::new)
         }
 
-        pub fn peaks(&self, columns: usize) -> Vec<f32> {
-            self.0.peaks(columns)
+        pub fn peaks(&self, columns: usize, start: usize, end: usize) -> Result<Vec<f32>, JsError> {
+            if start >= end || end > self.0.frames() {
+                return Err(JsError::new("Vista de onda inválida."));
+            }
+            Ok(self.0.peaks(columns, start, end))
         }
 
         pub fn wav(&self) -> Result<Vec<u8>, JsError> {

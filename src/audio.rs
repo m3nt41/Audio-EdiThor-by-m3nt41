@@ -255,12 +255,13 @@ impl Audio {
         )
     }
 
-    pub(crate) fn peaks(&self, columns: usize) -> Vec<f32> {
-        let frames = self.frames();
+    pub(crate) fn peaks(&self, columns: usize, start_frame: usize, end_frame: usize) -> Vec<f32> {
+        let frames = end_frame - start_frame;
         let mut peaks = Vec::with_capacity(columns * 2);
         for column in 0..columns {
-            let start = (column as u64 * frames as u64 / columns as u64) as usize;
-            let next = ((column + 1) as u64 * frames as u64 / columns as u64) as usize;
+            let start = start_frame + (column as u64 * frames as u64 / columns as u64) as usize;
+            let next =
+                start_frame + ((column + 1) as u64 * frames as u64 / columns as u64) as usize;
             let end = next.max(start + 1);
             let (mut min, mut max) = (f32::INFINITY, f32::NEG_INFINITY);
             for range in self.timeline.source_ranges(start..end) {
@@ -354,9 +355,9 @@ mod tests {
                 .collect::<Vec<_>>(),
             [-0.25, -0.5]
         );
-        assert_eq!(audio.peaks(1), [-0.5, 0.5]);
+        assert_eq!(audio.peaks(1, 0, 2), [-0.5, 0.5]);
         assert_eq!(
-            audio.peaks(4),
+            audio.peaks(4, 0, 2),
             [-0.25, 0.25, -0.25, 0.25, -0.5, 0.5, -0.5, 0.5]
         );
     }
@@ -373,7 +374,8 @@ mod tests {
         assert!(!audio.can_undo());
         audio.delete(2, 4).unwrap();
         assert_eq!(audio.frames(), 4);
-        assert_eq!(audio.peaks(2), [-0.125, 0.125, -0.625, 0.625]);
+        assert_eq!(audio.peaks(2, 0, 4), [-0.125, 0.125, -0.625, 0.625]);
+        assert_eq!(audio.peaks(1, 1, 3), [-0.5, 0.5]);
         let deleted = audio.wav().unwrap();
         assert_eq!(
             &deleted[44..],
@@ -420,7 +422,7 @@ mod tests {
         assert_eq!(audio.gain(0, 3, 13.0).unwrap(), 2);
         assert_eq!(audio.channels[0], [1.0, 0.0, 1.0, 0.25]);
         assert!(audio.normalize().unwrap());
-        assert_eq!(audio.peaks(1), [0.0, NORMALIZE_TARGET]);
+        assert_eq!(audio.peaks(1, 0, 4), [0.0, NORMALIZE_TARGET]);
         assert!(!audio.normalize().unwrap());
         assert!(audio.history_sample_bytes > 0);
         for _ in 0..5 {
