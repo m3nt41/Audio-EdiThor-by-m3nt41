@@ -19,89 +19,145 @@
   <script type="module" src="./app.js"></script>
 </head>
 <body>
+  <input class="file-input" id="file" type="file" accept="audio/*" tabindex="-1">
+
   <main class="app">
+    <!-- Barra superior -->
     <header class="topbar">
-      <h1>AudioEdiThor</h1>
-      <div class="track-meta file-info" id="file-info" hidden>
-        <span class="chip" id="filename"></span>
-        <span class="chip" id="format"></span>
+      <h1 class="logo">AudioEdiThor</h1>
+
+      <div class="chips" id="file-info" hidden>
+        <span class="chip chip-name" id="filename" title="Nombre">-</span>
+        <span class="chip" id="info-duration" title="Duracion">-</span>
+        <span class="chip" id="info-rate" title="Sample rate">-</span>
+        <span class="chip" id="info-channels" title="Canales">-</span>
       </div>
-      <div class="button-group topbar-actions">
-        <button id="install" type="button" hidden>Instalar</button>
-        <button id="open" type="button" disabled>Abrir audio</button>
-        <details class="export-menu" id="export-menu">
-          <summary class="primary">Exportar</summary>
-          <div class="export-options">
-            <button id="export" type="button" disabled>WAV · 16 bits</button>
-            <div class="button-group">
-              <select id="bitrate" aria-label="Calidad MP3" disabled>
+
+      <div class="topbar-actions">
+        <button class="tbtn" id="open" disabled type="button" title="Abrir otro audio">ABRIR</button>
+
+        <details class="menu" id="export-menu">
+          <summary class="btn" title="Exportar el audio">EXPORTAR</summary>
+          <div class="menu-panel">
+            <button class="menu-item" id="export" disabled type="button">WAV &middot; 16-bit</button>
+            <div class="menu-row">
+              <select class="select" id="bitrate" disabled aria-label="Calidad MP3">
                 <option value="128">128 kbps</option>
                 <option value="192" selected>192 kbps</option>
                 <option value="320">320 kbps</option>
               </select>
-              <button id="export-mp3" type="button" disabled>MP3</button>
+              <button class="menu-item" id="export-mp3" disabled type="button">MP3</button>
             </div>
           </div>
         </details>
       </div>
-      <input id="file" type="file" accept="audio/*,.wav,.mp3,.ogg,.m4a,.flac,.opus" hidden>
     </header>
 
-    <section class="editor" aria-label="Editor de audio">
-      <div class="button-group toolbar" role="group" aria-label="Edición">
-        <button id="undo" type="button" title="Deshacer (Ctrl+Z)" disabled>Deshacer</button>
-        <button id="trim" type="button" disabled>Conservar selección</button>
-        <button id="delete" class="danger" type="button" disabled>Eliminar selección</button>
+    <!-- Editor -->
+    <section class="editor" id="wave-panel">
+      <div class="toolbar">
+        <div class="group">
+          <span class="group-label">EDITAR</span>
+          <div class="group-btns">
+            <button class="tbtn" id="undo" disabled type="button" title="Deshacer (Ctrl+Z)">DESHACER</button>
+            <button class="tbtn" id="trim" disabled type="button" title="Conservar solo la seleccion">CONSERVAR</button>
+            <button class="tbtn danger" id="delete" disabled type="button" title="Eliminar la seleccion">ELIMINAR</button>
+          </div>
+        </div>
+
+        <div class="group">
+          <span class="group-label">EFECTOS</span>
+          <div class="group-btns">
+            <button class="tbtn" id="fade-in" disabled type="button" title="Fade in sobre la seleccion (o 2 s al inicio)">FADE IN</button>
+            <button class="tbtn" id="fade-out" disabled type="button" title="Fade out sobre la seleccion (o 2 s al final)">FADE OUT</button>
+            <button class="tbtn" id="normalize" disabled type="button" title="Normalizar el audio completo">NORMALIZAR</button>
+            <label class="gain" title="Sube o baja el volumen del audio (afecta la exportacion). Usa la seleccion, o todo el audio si no hay.">
+              <input class="num" id="gain-db" disabled type="number" value="3" min="-48" max="24" step="any" inputmode="decimal" aria-label="Ganancia en decibelios">
+              <span class="gain-unit">dB</span>
+            </label>
+            <button class="tbtn" id="gain-submit" disabled type="button" title="Aplicar la ganancia a la seleccion (o a todo el audio)">GANANCIA</button>
+          </div>
+        </div>
+
+        <div class="group">
+          <span class="group-label">VISTA</span>
+          <div class="group-btns">
+            <button class="tbtn" id="zoom-out" disabled type="button" aria-label="Alejar" title="Alejar">-</button>
+            <button class="tbtn" id="zoom-in" disabled type="button" aria-label="Acercar" title="Acercar (Ctrl+rueda)">+</button>
+            <button class="tbtn" id="zoom-reset" disabled type="button" title="Ver todo el audio">TODO</button>
+            <button class="tbtn" id="zoom-selection" disabled type="button" title="Ajustar la vista a la seleccion">SELECCION</button>
+            <span class="zoom-text" id="zoom-level">x1.0</span>
+          </div>
+        </div>
       </div>
-      <div class="button-group toolbar" role="group" aria-label="Efectos">
-        <button id="fade-in" type="button" disabled>Fade in</button>
-        <button id="fade-out" type="button" disabled>Fade out</button>
-        <button id="normalize" type="button" disabled>Normalizar</button>
-        <form class="gain-control" id="gain">
-          <label for="gain-db">Ganancia (dB)</label>
-          <input id="gain-db" type="number" min="-48" max="24" step="any" value="3" required disabled>
-          <button id="gain-submit" type="submit" disabled>Aplicar</button>
-        </form>
-      </div>
+
       <div class="stage">
-        <div class="button-group view-controls" role="group" aria-label="Zoom">
-          <button id="zoom-out" type="button" aria-label="Alejar" disabled>−</button>
-          <button id="zoom-in" type="button" aria-label="Acercar" disabled>+</button>
-          <button id="zoom-reset" type="button" disabled>Ver todo</button>
-          <button id="zoom-selection" type="button" disabled>Ver selección</button>
-          <output id="zoom-level">×1.0</output>
+        <div class="wave-wrap" id="drop-zone">
+          <canvas class="ruler" id="ruler" aria-hidden="true"></canvas>
+          <canvas class="wave" id="wave" role="img" aria-label="Forma de onda del audio"></canvas>
+          <div class="selection" id="selection-overlay" aria-hidden="true" hidden></div>
+          <div class="playhead" id="playhead" aria-hidden="true"></div>
+          <!-- Sin audio: invita a arrastrar o elegir un archivo -->
+          <div class="wave-empty" id="empty">
+            <p class="empty-title">ARRASTRA UN AUDIO AQUI</p>
+            <button class="btn" id="btn-open-empty" disabled type="button">ELEGIR ARCHIVO</button>
+            <p class="empty-sub">mp3 &middot; wav &middot; ogg &middot; m4a &middot; flac</p>
+          </div>
         </div>
-        <canvas id="ruler" aria-hidden="true"></canvas>
-        <div class="track" id="drop-zone">
-          <canvas id="wave" role="img" aria-label="Forma de onda del audio"></canvas>
-          <span id="empty">Arrastra un audio aquí</span>
-        </div>
-        <input id="position" type="range" min="0" max="1" value="0" aria-label="Posición de reproducción" aria-keyshortcuts="Shift+ArrowLeft Shift+ArrowRight" disabled>
-        <input id="pan" type="range" min="0" max="1" value="0" aria-label="Desplazar vista de la onda" hidden disabled>
+        <input class="pan" id="pan" type="range" min="0" max="1000" value="0" step="1"
+               aria-label="Desplazar la onda" disabled>
+        <input class="keyboard-position" id="position" type="range" min="0" max="1" value="0"
+               aria-label="Posición de reproducción" aria-keyshortcuts="Shift+ArrowLeft Shift+ArrowRight" disabled>
       </div>
-      <div class="controls">
-        <div class="button-group">
-          <button id="play" class="primary" type="button" disabled>Reproducir</button>
-          <button id="stop" class="pink" type="button" disabled>Detener</button>
-          <output id="time" for="position">0:00.00 / 0:00.00</output>
-          <label class="listening-volume">Escucha <input id="volume" type="range" min="0" max="100" value="100">
-            <output id="volume-value" for="volume">100%</output>
+
+      <div class="transport">
+        <div class="transport-main">
+          <button class="btn btn-play" id="play" disabled type="button" aria-label="Play" title="Play / Pausa (Espacio)" data-playing="false">
+            <svg class="i-play" viewBox="0 0 12 12" aria-hidden="true" shape-rendering="crispEdges">
+              <rect x="2" y="1" width="2" height="10"/><rect x="4" y="2" width="2" height="8"/>
+              <rect x="6" y="3" width="2" height="6"/><rect x="8" y="4" width="2" height="4"/>
+              <rect x="10" y="5" width="2" height="2"/>
+            </svg>
+            <svg class="i-pause" viewBox="0 0 12 12" aria-hidden="true" shape-rendering="crispEdges">
+              <rect x="2" y="1" width="3" height="10"/><rect x="7" y="1" width="3" height="10"/>
+            </svg>
+          </button>
+          <button class="btn btn-pink" id="stop" disabled type="button" aria-label="Stop" title="Stop">
+            <svg viewBox="0 0 12 12" aria-hidden="true" shape-rendering="crispEdges">
+              <rect x="2" y="2" width="8" height="8"/>
+            </svg>
+          </button>
+          <span class="time" id="time">00:00.00 / 00:00.00</span>
+          <label class="vol" title="Volumen de escucha (no afecta el audio ni la exportacion)">
+            <span class="vol-label">VOL</span>
+            <input class="vol-range" id="volume" type="range" min="0" max="100" value="100" aria-label="Volumen de escucha">
+            <span class="vol-text" id="volume-value">100%</span>
           </label>
         </div>
-        <div class="button-group">
-          <span id="selection">Sin selección</span>
-          <button id="play-selection" type="button" disabled>Reproducir selección</button>
-          <label class="loop-control"><input id="loop" type="checkbox" disabled> Loop</label>
-          <button id="clear-selection" type="button" disabled>Limpiar</button>
+
+        <div class="transport-sel">
+          <p class="sel-text" id="selection">Arrastra sobre la onda para seleccionar</p>
+          <div class="group-btns">
+            <button class="tbtn" id="play-selection" disabled type="button" title="Reproducir solo la seleccion">REPRODUCIR SEL.</button>
+            <label class="toggle" title="Repetir la seleccion">
+              <input type="checkbox" id="loop">
+              <span>LOOP</span>
+            </label>
+            <button class="tbtn" id="clear-selection" disabled type="button" title="Quitar la seleccion (Esc)">LIMPIAR</button>
+          </div>
         </div>
       </div>
-      <p id="status" role="status">Cargando el motor de audio…</p>
-      <progress id="export-progress" max="100" value="0" aria-label="Progreso de exportación MP3" hidden></progress>
-      <footer class="editor-description">
-        <span>Recorta y edita audio en tu navegador. Exporta a WAV o MP3 sin subir tus archivos.</span>
-        <a href="./vendor/creditos.txt" target="_blank" rel="noopener">Créditos</a>
-      </footer>
     </section>
+
+    <!-- Barra de estado -->
+    <footer class="statusbar">
+      <p class="status" id="status" role="status" aria-live="polite">Cargando el motor de audio…</p>
+      <progress class="progress" id="export-progress" aria-label="Progreso de exportación MP3" value="0" max="100" hidden></progress>
+      <p class="hint">ESPACIO play/pausa &middot; ESC limpiar &middot; CTRL+Z deshacer &middot; CTRL+RUEDA zoom</p>
+      <a class="keyboard-credits" href="./vendor/creditos.txt">Créditos</a>
+    </footer>
   </main>
+
+  <div class="drop-overlay" aria-hidden="true">SUELTA EL AUDIO AQUI</div>
 </body>
 </html>

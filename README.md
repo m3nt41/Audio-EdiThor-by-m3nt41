@@ -23,7 +23,7 @@ Para verificar el motor por separado, ejecuta `cargo test --locked`.
 
 ## Web y app
 
-La misma compilación estática sirve para el navegador y para la app instalable. Cuando el navegador lo permita, usa **Instalar** o su menú de instalación. Una vez completada la primera carga, la app puede abrir y editar sin conexión. El navegador solo admite los formatos de entrada que pueda decodificar.
+La misma compilación estática sirve para el navegador y para la app instalable. Cuando el navegador lo permita, instala AudioEdiThor desde la barra de direcciones o el menú del navegador. Una vez completada la primera carga, la app puede abrir y editar sin conexión. El navegador solo admite los formatos de entrada que pueda decodificar.
 
 Vercel usa la configuración de `vercel.json` para compilar y publicar `dist/`. Define `SITE_URL` con la raíz HTTPS definitiva en el entorno de producción para generar el canonical y los metadatos de la imagen al compartir.
 

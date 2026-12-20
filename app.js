@@ -5,8 +5,10 @@ const canvas = ui.wave;
 const painter = canvas.getContext("2d");
 const dropZone = ui["drop-zone"];
 const palette = getComputedStyle(document.documentElement);
-const waveColor = palette.getPropertyValue("--green").trim();
-const cursorColor = palette.getPropertyValue("--pink").trim();
+const waveColor = palette.getPropertyValue("--neon-green").trim();
+const borderColor = palette.getPropertyValue("--border").trim();
+const mutedColor = palette.getPropertyValue("--muted").trim();
+const textColor = palette.getPropertyValue("--text").trim();
 
 let AudioClip;
 let context;
@@ -35,13 +37,13 @@ const effectControls = [ui["fade-in"], ui["fade-out"], ui.normalize, ui["gain-db
 
 function status(message, error = false) {
   ui.status.textContent = message;
-  ui.status.classList.toggle("error", error);
+  ui.status.classList.toggle("is-error", error);
 }
 
 function formatTime(frames) {
   const hundredths = Math.floor(frames / sampleRate * 100);
   const seconds = (hundredths % 6000 / 100).toFixed(2);
-  return `${Math.floor(hundredths / 6000)}:${seconds.padStart(5, "0")}`;
+  return `${String(Math.floor(hundredths / 6000)).padStart(2, "0")}:${seconds.padStart(5, "0")}`;
 }
 
 function updateVolume() {
@@ -69,22 +71,28 @@ function updateTimeline() {
   ui.position.max = clip.frames;
   ui.position.value = position;
   ui.time.textContent = `${formatTime(position)} / ${formatTime(clip.frames)}`;
+  ui["info-duration"].textContent = formatTime(clip.frames);
   ui.selection.textContent = selection
-    ? `${formatTime(selection.start)} – ${formatTime(selection.end)}`
-    : "Sin selección";
+    ? `INICIO ${formatTime(selection.start)}  FIN ${formatTime(selection.end)}  DURACION ${formatTime(selection.end - selection.start)}`
+    : "Arrastra sobre la onda para seleccionar";
+  const overlay = ui["selection-overlay"];
+  overlay.hidden = !selection;
+  if (selection) {
+    overlay.style.setProperty("--sel-start", (selection.start - viewStart) / viewLength * 100);
+    overlay.style.setProperty("--sel-end", (selection.end - viewStart) / viewLength * 100);
+  }
+  ui.playhead.style.setProperty("--pos", (position - viewStart) / viewLength * 100);
   ui.trim.disabled = !selection;
   ui.delete.disabled = !selection || selection.end - selection.start === clip.frames;
   ui.undo.disabled = !clip.can_undo;
   ui["play-selection"].disabled = ui["clear-selection"].disabled = !selection;
-  ui.loop.disabled = !selection;
   const zoomed = viewLength < clip.frames;
   ui["zoom-in"].disabled = viewLength <= minimumView();
   ui["zoom-out"].disabled = ui["zoom-reset"].disabled = !zoomed;
   ui["zoom-selection"].disabled = !selection;
-  ui["zoom-level"].textContent = `×${(clip.frames / viewLength).toFixed(1)}`;
-  ui.pan.hidden = ui.pan.disabled = !zoomed;
-  ui.pan.max = clip.frames - viewLength;
-  ui.pan.value = viewStart;
+  ui["zoom-level"].textContent = `ZOOM x${(clip.frames / viewLength).toFixed(1)}`;
+  ui.pan.disabled = !zoomed;
+  ui.pan.value = zoomed ? Math.round(viewStart / (clip.frames - viewLength) * 1000) : 0;
 }
 
 let peaks;
@@ -112,29 +120,41 @@ function zoom(factor, anchor = .5) {
 const ruler = ui.ruler.getContext("2d");
 const tickSteps = [.01, .02, .05, .1, .2, .5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600];
 
-function drawRuler(dpr) {
-  const bounds = ui.ruler.getBoundingClientRect();
-  const width = Math.round(ui.ruler.clientWidth * dpr);
-  const height = Math.round(bounds.height * dpr);
-  if (width < 1 || height < 1) return;
-  ui.ruler.width = width;
-  ui.ruler.height = height;
+function timelineTicks(width, dpr) {
   const start = viewStart / sampleRate;
   const seconds = viewLength / sampleRate;
   const units = width / seconds;
-  const step = tickSteps.find(value => value * units >= 100 * dpr) ?? 3600;
+  const step = tickSteps.find(value => value * units >= 110 * dpr) ?? 3600;
   const minor = step / 5;
-  ruler.font = `${8 * dpr}px "Press Start 2P", monospace`;
-  ruler.textBaseline = "top";
+  const decimals = step >= 1 ? 0 : step >= .1 ? 1 : 2;
+  const ticks = [];
   for (let tick = Math.ceil(start / minor - 1e-9); tick * minor <= start + seconds + 1e-9; tick++) {
-    const major = tick % 5 === 0;
     const time = tick * minor;
     const x = Math.round((time - start) * units);
-    ruler.fillStyle = major ? "#a1a1ca" : "#2a2a5a";
-    ruler.fillRect(x, height * (major ? .6 : .8), Math.max(1, dpr), height);
-    if (major) {
-      const label = formatTime(Math.round(time * sampleRate));
-      ruler.fillText(step >= 1 ? label.slice(0, -3) : label, x + 4 * dpr, 3 * dpr);
+    const minutes = Math.floor(time / 60);
+    const withinMinute = (time - minutes * 60).toFixed(decimals).padStart(decimals ? decimals + 3 : 2, "0");
+    ticks.push({ x, label: tick % 5 === 0 ? `${minutes}:${withinMinute}` : null });
+  }
+  return ticks;
+}
+
+function drawRuler(ticks, width, dpr) {
+  const height = Math.round(ui.ruler.clientHeight * dpr);
+  if (ui.ruler.width !== width || ui.ruler.height !== height) {
+    ui.ruler.width = width;
+    ui.ruler.height = height;
+  }
+  ruler.fillStyle = "#0a0a1c";
+  ruler.fillRect(0, 0, width, height);
+  ruler.font = `${Math.round(7 * dpr)}px "Press Start 2P", monospace`;
+  ruler.textBaseline = "top";
+  for (const { x, label } of ticks) {
+    const tickHeight = label !== null ? height : Math.round(height * .3);
+    ruler.fillStyle = label !== null ? mutedColor : borderColor;
+    ruler.fillRect(x, height - tickHeight, Math.max(1, Math.round(dpr)), tickHeight);
+    if (label !== null) {
+      ruler.fillStyle = textColor;
+      ruler.fillText(label, x + Math.round(4 * dpr), Math.round(3 * dpr));
     }
   }
 }
@@ -146,41 +166,34 @@ function draw() {
   const height = Math.round(bounds.height * window.devicePixelRatio);
   if (!width || !height) return;
 
-  if (canvas.width !== width || canvas.height !== height) {
+  const resized = canvas.width !== width || canvas.height !== height;
+  if (resized) {
     canvas.width = width;
     canvas.height = height;
   }
-  if (!peaks || peaks.length !== width * 2) {
-    peaks = clip.peaks(width, viewStart, viewStart + viewLength);
-    drawRuler(window.devicePixelRatio);
-  }
+  if (!resized && peaks?.length === width * 2) return;
+  peaks = clip.peaks(width, viewStart, viewStart + viewLength);
 
-  painter.clearRect(0, 0, width, height);
-  painter.fillStyle = "#242638";
-  painter.fillRect(0, Math.floor(height / 2), width, 1);
-  if (selection) {
-    painter.fillStyle = "#70dcff30";
-    const left = width * (selection.start - viewStart) / viewLength;
-    const right = width * (selection.end - viewStart) / viewLength;
-    painter.fillRect(Math.max(0, left), 0, Math.max(0, Math.min(width, right) - Math.max(0, left)), height);
-    painter.fillStyle = "#70dcff";
-    for (const edge of [left, right]) {
-      if (edge >= 0 && edge <= width) {
-        painter.fillRect(Math.min(width - 2, edge), 0, 2, height);
-        painter.fillRect(Math.max(0, Math.min(width - 6, edge - 3)), height / 2 - 10, 6, 20);
-      }
-    }
+  const dpr = window.devicePixelRatio;
+  const ticks = timelineTicks(width, dpr);
+  drawRuler(ticks, width, dpr);
+  const mid = height / 2;
+  const line = Math.max(1, Math.round(dpr));
+  painter.fillStyle = "#000";
+  painter.fillRect(0, 0, width, height);
+  painter.fillStyle = "rgba(255, 255, 255, 0.07)";
+  for (const { x, label } of ticks) {
+    if (label !== null) painter.fillRect(x, 0, line, height);
   }
+  painter.fillRect(0, Math.round(mid / 2), width, line);
+  painter.fillRect(0, Math.round(mid * 1.5), width, line);
+  painter.fillStyle = borderColor;
+  painter.fillRect(0, Math.floor(mid), width, line);
   painter.fillStyle = waveColor;
   for (let x = 0; x < width; x++) {
-    const min = Math.max(-1, Math.min(1, peaks[x * 2]));
-    const max = Math.max(-1, Math.min(1, peaks[x * 2 + 1]));
-    const top = height * (0.5 - max * 0.45);
-    painter.fillRect(x, top, 1, Math.max(1, height * (max - min) * 0.45));
-  }
-  painter.fillStyle = cursorColor;
-  if (position >= viewStart && position <= viewStart + viewLength) {
-    painter.fillRect(Math.min(width - 1, Math.round(width * (position - viewStart) / viewLength)), 0, 1, height);
+    const top = Math.round(mid - peaks[x * 2 + 1] * mid);
+    const bottom = Math.round(mid - peaks[x * 2] * mid);
+    painter.fillRect(x, top, 1, Math.max(1, bottom - top));
   }
 }
 
@@ -209,7 +222,8 @@ function stopPlayback() {
     source.disconnect();
   }
   cancelAnimationFrame(animation);
-  ui.play.textContent = "Reproducir";
+  ui.play.dataset.playing = "false";
+  ui.play.setAttribute("aria-label", "Reproducir");
   ui.stop.disabled = !clip || position === 0;
 }
 
@@ -254,7 +268,8 @@ async function startPlayback({ fromSelection = false, continueOutside = false } 
     if (looping) source.start(0, start / sampleRate);
     else source.start(0, start / sampleRate, (end - start) / sampleRate);
     playback = { source, start, end, looping, rangeStart: range?.start, startedAt: context.currentTime };
-    ui.play.textContent = "Pausar";
+    ui.play.dataset.playing = "true";
+    ui.play.setAttribute("aria-label", "Pausar");
     ui.stop.disabled = false;
 
     function tick() {
@@ -343,15 +358,15 @@ async function loadFile(file) {
     ui.filename.textContent = filename;
     ui.filename.title = filename;
     ui["file-info"].hidden = false;
-    const channels = channelCount === 1 ? "Mono" : channelCount === 2 ? "Estéreo" : `${channelCount} canales`;
-    ui.format.textContent = `${sampleRate} Hz · ${channels}`;
-    ui.empty.hidden = true;
-    dropZone.classList.add("loaded");
+    const channels = channelCount === 1 ? "Mono" : channelCount === 2 ? "Estereo" : channelCount;
+    ui["info-rate"].textContent = `${sampleRate} Hz`;
+    ui["info-channels"].textContent = channels;
+    document.body.classList.add("has-audio");
     ui.play.disabled = ui.position.disabled = false;
     updateExportControls();
     for (const control of effectControls) control.disabled = false;
     ui.stop.disabled = true;
-    status("Arrastra sobre la onda para seleccionar un tramo.");
+    status("Audio cargado OK");
     update();
   } catch (error) {
     if (request === loadRequest) status(`No se pudo abrir el audio. ${error.message}`, true);
@@ -391,11 +406,11 @@ function updateSelection(event) {
   update();
 }
 
-canvas.addEventListener("pointerdown", event => {
+dropZone.addEventListener("pointerdown", event => {
   if (!clip || event.button !== 0) return;
   if (event.pointerType === "touch") {
     touchPointers.set(event.pointerId, event.clientX);
-    canvas.setPointerCapture(event.pointerId);
+    dropZone.setPointerCapture(event.pointerId);
     if (touchPointers.size === 2) {
       const [left, right] = touchPointers.values();
       const bounds = canvas.getBoundingClientRect();
@@ -409,9 +424,9 @@ canvas.addEventListener("pointerdown", event => {
   const edge = selectionEdge(event);
   const frame = edge === "start" ? selection.end : edge === "end" ? selection.start : frameAt(event);
   drag = { id: event.pointerId, frame, x: event.clientX, moved: false };
-  canvas.setPointerCapture(event.pointerId);
+  dropZone.setPointerCapture(event.pointerId);
 });
-canvas.addEventListener("pointermove", event => {
+dropZone.addEventListener("pointermove", event => {
   if (touchPointers.has(event.pointerId)) touchPointers.set(event.pointerId, event.clientX);
   if (pinch && touchPointers.size === 2) {
     const [left, right] = touchPointers.values();
@@ -424,38 +439,47 @@ canvas.addEventListener("pointermove", event => {
     return;
   }
   if (drag?.id === event.pointerId) updateSelection(event);
-  else if (!drag) canvas.classList.toggle("resize-edge", Boolean(selectionEdge(event)));
+  else if (!drag) dropZone.classList.toggle("resize-edge", Boolean(selectionEdge(event)));
 });
-canvas.addEventListener("pointerup", event => {
+dropZone.addEventListener("pointerup", event => {
   if (drag?.id !== event.pointerId) return;
   updateSelection(event);
   if (drag.moved) refreshSelectionPlayback();
   else seekTo(frameAt(event));
   drag = undefined;
 });
-canvas.addEventListener("lostpointercapture", event => {
+dropZone.addEventListener("lostpointercapture", event => {
   touchPointers.delete(event.pointerId);
   if (touchPointers.size < 2) pinch = undefined;
   if (drag?.id === event.pointerId) drag = undefined;
 });
 
 ui.open.addEventListener("click", () => ui.file.click());
+ui["btn-open-empty"].addEventListener("click", () => ui.file.click());
 ui.file.addEventListener("change", () => {
   void loadFile(ui.file.files[0]);
   ui.file.value = "";
 });
-document.addEventListener("dragover", event => {
-  if (!event.dataTransfer.types.includes("Files")) return;
+let dragDepth = 0;
+document.addEventListener("dragenter", event => {
+  if (!event.dataTransfer?.types.includes("Files")) return;
   event.preventDefault();
-  dropZone.classList.add("dragging");
+  dragDepth++;
+  document.body.classList.add("is-dragover");
+});
+document.addEventListener("dragover", event => {
+  if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
 });
 document.addEventListener("dragleave", event => {
-  if (!event.relatedTarget) dropZone.classList.remove("dragging");
+  if (!event.dataTransfer?.types.includes("Files")) return;
+  dragDepth = Math.max(0, dragDepth - 1);
+  if (!dragDepth) document.body.classList.remove("is-dragover");
 });
 document.addEventListener("drop", event => {
-  if (!event.dataTransfer.files.length) return;
+  if (!event.dataTransfer?.files.length) return;
   event.preventDefault();
-  dropZone.classList.remove("dragging");
+  dragDepth = 0;
+  document.body.classList.remove("is-dragover");
   void loadFile(event.dataTransfer.files[0]);
 });
 
@@ -498,11 +522,11 @@ ui["zoom-selection"].addEventListener("click", () => {
   update();
 });
 ui.pan.addEventListener("input", () => {
-  setViewport(Number(ui.pan.value), viewLength);
+  setViewport(Number(ui.pan.value) / 1000 * (clip.frames - viewLength), viewLength);
   manualViewUntil = performance.now() + 1400;
   update();
 });
-canvas.addEventListener("wheel", event => {
+dropZone.addEventListener("wheel", event => {
   if (!clip || !event.ctrlKey) return;
   event.preventDefault();
   const bounds = canvas.getBoundingClientRect();
@@ -601,8 +625,7 @@ ui["fade-out"].addEventListener("click", () => applyFade(false));
 ui.normalize.addEventListener("click", () => {
   applyEdit(() => clip.normalize() && "Se normalizó el audio completo.", { keepSelection: true });
 });
-ui.gain.addEventListener("submit", event => {
-  event.preventDefault();
+function applyGain() {
   if (!clip) return;
   const db = ui["gain-db"].valueAsNumber;
   const label = `Ganancia ${db > 0 ? "+" : ""}${db} dB`;
@@ -612,6 +635,11 @@ ui.gain.addEventListener("submit", event => {
       ? `${label}: ${clipped} muestras saturadas.`
       : `${label} aplicada.`;
   }, { keepSelection: true });
+}
+
+ui["gain-submit"].addEventListener("click", applyGain);
+ui["gain-db"].addEventListener("keydown", event => {
+  if (event.key === "Enter") applyGain();
 });
 
 function downloadAudio(blob, extension, sourceName = filename) {
@@ -697,39 +725,23 @@ ui["export-mp3"].addEventListener("click", async () => {
   }
 });
 
-let installPrompt;
-window.addEventListener("beforeinstallprompt", event => {
-  event.preventDefault();
-  installPrompt = event;
-  ui.install.hidden = false;
-});
-ui.install.addEventListener("click", async () => {
-  const prompt = installPrompt;
-  installPrompt = undefined;
-  ui.install.hidden = true;
-  try {
-    if (prompt) await prompt.prompt();
-  } catch {
-    status("Abre el menú del navegador para instalar AudioEdiThor.");
-  }
-});
-window.addEventListener("appinstalled", () => {
-  installPrompt = undefined;
-  ui.install.hidden = true;
-});
-
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("./sw.js").catch(error => console.warn("No se pudo activar el modo sin conexión.", error));
 }
 
 new ResizeObserver(draw).observe(canvas);
+document.fonts?.ready.then(() => {
+  peaks = undefined;
+  draw();
+});
 
 try {
   const wasm = await import("./pkg/audio_edithor.js");
   await wasm.default();
   AudioClip = wasm.AudioClip;
   ui.open.disabled = false;
-  status("Abre un audio para empezar.");
+  ui["btn-open-empty"].disabled = false;
+  status("");
 } catch (error) {
   status(`No se pudo iniciar el motor WebAssembly. ${error.message}`, true);
 }

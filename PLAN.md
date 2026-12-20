@@ -21,7 +21,7 @@ AudioEdiThor comparte la familia de nombres con WebEdiThor. La versión anterior
 - [x] Exportar MP3 a 128, 192 y 320 kbps con progreso.
 - [x] Verificar en Chrome los formatos de entrada, los gestos en una pantalla móvil emulada y la navegación con teclado.
 - [x] Medir la respuesta con audios largos después de agregar el historial y preparar el despliegue estático con `vercel.json`.
-- [x] Recuperar la estética 8-bit y reutilizar el icono original con el nombre AudioEdiThor.
+- [x] Reutilizar la maqueta, el CSS y el icono originales con el nombre AudioEdiThor. Mantener el botón de apertura en el centro de la onda vacía y el menú Exportar en la esquina superior derecha.
 - [x] Adaptar la imagen de vista previa del editor anterior al nombre AudioEdiThor.
 - [ ] Publicar la web estática en Vercel al completar el editor. Subdominio tentativo `audioedithor.m3nt41.com`. Confirmar el nombre, conectar el repo, configurar DNS y comprobar HTTPS. [Dominios personalizados de Vercel](https://vercel.com/docs/domains/working-with-domains/add-a-domain)
 
@@ -47,6 +47,7 @@ La edición portable para abrir con doble clic queda como opción posterior.
 - **Efectos y escucha.** Pasaron cinco pruebas del motor Rust y la compilación Wasm. En Chrome se comprobaron los fades, la saturación al aplicar ganancia, la normalización a 0,99 de pico y la restauración con Deshacer. El WAV exportado fue idéntico con el volumen de escucha al 0 %. El historial de efectos conserva hasta 128 MiB de muestras anteriores, con espacio para el último efecto si supera ese tamaño.
 - **Build de publicación.** Pasaron cinco pruebas Rust, la compilación Wasm y `npm ci` + `npm run build`. En Chrome se verificaron WAV, MP3, FLAC, Ogg Vorbis, M4A/AAC y Opus como entradas, la salida MP3 en las tres calidades, el loop, los bordes, el zoom y los atajos. A 375 px, la selección táctil y el gesto de dos dedos funcionaron sin desbordamiento horizontal. Chrome no reportó impedimentos de instalación en un perfil normal.
 - **Audio largo.** En la prueba final, un WAV estéreo de 120 s tardó aproximadamente 4,2 s en cargar, incluida su transferencia a Chrome. Aplicar un fade tardó aproximadamente 0,15 s y se pudo deshacer.
+- **Paridad visual.** En Chrome, las capturas del editor original y de AudioEdiThor coincidieron debajo de la cabecera a 1534 y 375 px de ancho, con la onda vacía y con el mismo WAV cargado. La cabecera muestra el nombre AudioEdiThor.
 - **Pendiente de publicación.** Vercel CLI requiere volver a iniciar sesión. Confirmar el subdominio antes de asignarlo, realizar el despliegue y completar las comprobaciones de DNS, HTTPS e indexación.
 
 Actualizar las casillas y las verificaciones de este archivo en cada entrega.
