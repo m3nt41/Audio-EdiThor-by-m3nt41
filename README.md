@@ -2,6 +2,8 @@
 
 Editor de audio 8-bit para recortar archivos, aplicar efectos y exportar a WAV de 16 bits o MP3 a 128, 192 y 320 kbps. El audio se procesa en tu dispositivo.
 
+**[Abrir AudioEdiThor en el navegador](https://audioedithor.m3nt41.com/)**
+
 ![AudioEdiThor con un archivo estéreo abierto y su forma de onda en el editor](docs/audioedithor.png)
 
 ## Formas de usarlo
@@ -12,7 +14,7 @@ Descarga o clona el repositorio, extrae el ZIP si corresponde y haz doble clic e
 
 ### Navegador · sitio web o dominio propio
 
-Cuando el editor esté publicado, abre su URL y guárdala como marcador si quieres volver desde el navegador.
+Abre la versión web desde el enlace de arriba y guárdala como marcador para volver al editor.
 
 ### App instalable · PWA
 
