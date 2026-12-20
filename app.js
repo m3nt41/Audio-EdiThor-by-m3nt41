@@ -4,6 +4,9 @@ const ui = Object.fromEntries(
 const canvas = ui.wave;
 const painter = canvas.getContext("2d");
 const dropZone = ui["drop-zone"];
+const palette = getComputedStyle(document.documentElement);
+const waveColor = palette.getPropertyValue("--green").trim();
+const cursorColor = palette.getPropertyValue("--pink").trim();
 
 let AudioClip;
 let context;
@@ -38,6 +41,8 @@ function updateTimeline() {
     ? `${formatTime(selection.start)} – ${formatTime(selection.end)}`
     : "Sin selección";
   ui.trim.disabled = !selection;
+  ui.delete.disabled = !selection || selection.end - selection.start === clip.frames;
+  ui.undo.disabled = !clip.can_undo;
 }
 
 let peaks;
@@ -64,14 +69,14 @@ function draw() {
     const right = width * selection.end / clip.frames;
     painter.fillRect(left, 0, right - left, height);
   }
-  painter.fillStyle = "#a8ff72";
+  painter.fillStyle = waveColor;
   for (let x = 0; x < width; x++) {
     const min = Math.max(-1, Math.min(1, peaks[x * 2]));
     const max = Math.max(-1, Math.min(1, peaks[x * 2 + 1]));
     const top = height * (0.5 - max * 0.45);
     painter.fillRect(x, top, 1, Math.max(1, height * (max - min) * 0.45));
   }
-  painter.fillStyle = "#fff";
+  painter.fillStyle = cursorColor;
   painter.fillRect(Math.min(width - 1, Math.round(width * position / clip.frames)), 0, 1, height);
 }
 
@@ -115,7 +120,7 @@ async function togglePlayback() {
     if (!playbackBuffer) {
       const buffer = context.createBuffer(channelCount, clip.frames, sampleRate);
       for (let index = 0; index < channelCount; index++) {
-        buffer.copyToChannel(clip.channel(index), index);
+        clip.copy_channel_to(index, buffer.getChannelData(index));
       }
       playbackBuffer = buffer;
     }
@@ -178,6 +183,8 @@ async function loadFile(file) {
     peaks = selection = drag = undefined;
     position = 0;
     ui.filename.textContent = filename;
+    ui.filename.title = filename;
+    ui["file-info"].hidden = false;
     const channels = channelCount === 1 ? "Mono" : channelCount === 2 ? "Estéreo" : `${channelCount} canales`;
     ui.format.textContent = `${sampleRate} Hz · ${channels}`;
     ui.empty.hidden = true;
@@ -270,21 +277,38 @@ document.addEventListener("keydown", event => {
     selection = undefined;
     update();
   }
+  if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey &&
+      event.key.toLowerCase() === "z" && !ui.undo.disabled) {
+    event.preventDefault();
+    ui.undo.click();
+  }
 });
+
+function applyEdit(edit, message, nextPosition = 0) {
+  try {
+    stopPlayback();
+    edit();
+    playbackBuffer = peaks = selection = undefined;
+    position = Math.min(nextPosition, clip.frames);
+    ui.stop.disabled = position === 0;
+    status(message);
+    update();
+  } catch (error) {
+    status(`No se pudo editar el audio. ${error.message}`, true);
+  }
+}
 
 ui.trim.addEventListener("click", () => {
   if (!selection) return;
-  try {
-    clip.trim(selection.start, selection.end);
-    stopPlayback();
-    playbackBuffer = peaks = selection = undefined;
-    position = 0;
-    ui.stop.disabled = true;
-    status("Se conservó el tramo seleccionado.");
-    update();
-  } catch (error) {
-    status(`No se pudo recortar el audio. ${error.message}`, true);
-  }
+  applyEdit(() => clip.trim(selection.start, selection.end), "Se conservó el tramo seleccionado.");
+});
+ui.delete.addEventListener("click", () => {
+  if (!selection) return;
+  applyEdit(() => clip.delete_selection(selection.start, selection.end), "Se eliminó el tramo seleccionado.", selection.start);
+});
+ui.undo.addEventListener("click", () => {
+  if (!clip?.can_undo) return;
+  applyEdit(() => clip.undo(), "Se deshizo la última edición.");
 });
 
 ui.export.addEventListener("click", () => {

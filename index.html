@@ -4,45 +4,53 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Abre, escucha y recorta audio en tu navegador.">
-  <title>Audio EdiThor</title>
+  <title>AudioEdiThor</title>
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="./favicon.ico" sizes="32x32">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap">
   <link rel="stylesheet" href="./style.css">
   <script type="module" src="./app.js"></script>
 </head>
 <body>
-  <main class="editor">
+  <main class="app">
     <header class="topbar">
-      <h1>Audio EdiThor</h1>
-      <button id="open" type="button" disabled>Abrir audio</button>
+      <h1>AudioEdiThor</h1>
+      <div class="track-meta file-info" id="file-info" hidden>
+        <span class="chip" id="filename"></span>
+        <span class="chip" id="format"></span>
+      </div>
+      <div class="button-group topbar-actions">
+        <button id="open" type="button" disabled>Abrir audio</button>
+        <button id="export" class="primary" type="button" disabled>Exportar WAV</button>
+      </div>
       <input id="file" type="file" accept="audio/*,.wav,.mp3,.ogg,.m4a,.flac,.opus" hidden>
     </header>
 
-    <section aria-label="Forma de onda">
-      <div class="track-meta">
-        <span id="filename">Sin archivo</span>
-        <span id="format"></span>
+    <section class="editor" aria-label="Editor de audio">
+      <div class="button-group toolbar" role="group" aria-label="Edición">
+        <button id="undo" type="button" title="Deshacer (Ctrl+Z)" disabled>Deshacer</button>
+        <button id="trim" type="button" disabled>Conservar selección</button>
+        <button id="delete" class="danger" type="button" disabled>Eliminar selección</button>
       </div>
-      <div class="track" id="drop-zone">
-        <canvas id="wave" role="img" aria-label="Forma de onda del audio"></canvas>
-        <span id="empty">Arrastra un audio aquí</span>
+      <div class="stage">
+        <div class="track" id="drop-zone">
+          <canvas id="wave" role="img" aria-label="Forma de onda del audio"></canvas>
+          <span id="empty">Arrastra un audio aquí</span>
+        </div>
+        <input id="position" type="range" min="0" max="1" value="0" aria-label="Posición de reproducción" disabled>
       </div>
-      <input id="position" type="range" min="0" max="1" value="0" aria-label="Posición de reproducción" disabled>
-      <div class="track-meta">
-        <output id="time" for="position">0:00.00 / 0:00.00</output>
+      <div class="controls">
+        <div class="button-group">
+          <button id="play" class="primary" type="button" disabled>Reproducir</button>
+          <button id="stop" class="pink" type="button" disabled>Detener</button>
+          <output id="time" for="position">0:00.00 / 0:00.00</output>
+        </div>
         <span id="selection">Sin selección</span>
       </div>
+      <p id="status" role="status">Cargando el motor de audio…</p>
     </section>
-
-    <div class="controls">
-      <div class="button-group">
-        <button id="play" class="primary" type="button" disabled>Reproducir</button>
-        <button id="stop" type="button" disabled>Detener</button>
-      </div>
-      <div class="button-group">
-        <button id="trim" type="button" disabled>Conservar selección</button>
-        <button id="export" type="button" disabled>Exportar WAV</button>
-      </div>
-    </div>
-    <p id="status" role="status">Cargando el motor de audio…</p>
   </main>
 </body>
 </html>

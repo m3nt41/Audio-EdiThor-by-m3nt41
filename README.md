@@ -1,4 +1,4 @@
-# Audio EdiThor
+# AudioEdiThor
 
 Editor de audio en el navegador. El motor Rust compilado a WebAssembly calcula la forma de onda, recorta el audio y genera WAV PCM de 16 bits. Web Audio abre y reproduce archivos localmente.
 
@@ -12,8 +12,10 @@ wasm-pack build --target web --no-opt
 python -m http.server 5500 --bind 127.0.0.1
 ```
 
-Abre [localhost:5500](http://127.0.0.1:5500). Arrastra un audio, marca un tramo en la onda y pulsa **Conservar selección**. Puedes escuchar el resultado y descargarlo con **Exportar WAV**.
+Abre [localhost:5500](http://127.0.0.1:5500). Arrastra un audio, marca un tramo en la onda y elige **Conservar selección** o **Eliminar selección**. Puedes volver hasta 20 pasos con **Deshacer** (`Ctrl+Z` o `⌘Z`), escuchar el resultado y descargarlo con **Exportar WAV**.
 
 Para verificar el motor por separado, ejecuta `cargo test --locked`.
+
+La estética y el icono pixel art vienen del editor 8-bit original. La interfaz usa [Press Start 2P](https://fonts.google.com/specimen/Press+Start+2P).
 
 El avance y el siguiente paso están en [PLAN.md](PLAN.md).

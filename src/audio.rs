@@ -1,6 +1,37 @@
+use std::{collections::VecDeque, ops::Range};
+
+const MAX_UNDO: usize = 20;
+
+struct Timeline {
+    frames: usize,
+    ranges: Vec<Range<usize>>,
+}
+
+impl Timeline {
+    fn source_ranges(&self, selection: Range<usize>) -> impl Iterator<Item = Range<usize>> + '_ {
+        self.ranges
+            .iter()
+            .scan(0, move |offset, range| {
+                if *offset >= selection.end {
+                    return None;
+                }
+                let start = *offset;
+                *offset += range.len();
+                Some((start, range))
+            })
+            .filter_map(move |(offset, range)| {
+                let start = selection.start.saturating_sub(offset);
+                let end = selection.end.saturating_sub(offset).min(range.len());
+                (start < end).then(|| range.start + start..range.start + end)
+            })
+    }
+}
+
 pub(crate) struct Audio {
     sample_rate: u32,
     pub(crate) channels: Vec<Vec<f32>>,
+    timeline: Timeline,
+    history: VecDeque<Timeline>,
 }
 
 impl Audio {
@@ -24,22 +55,80 @@ impl Audio {
         Ok(Self {
             sample_rate,
             channels: samples,
+            timeline: Timeline {
+                frames,
+                ranges: std::iter::once(0..frames).collect(),
+            },
+            history: VecDeque::with_capacity(MAX_UNDO),
         })
     }
 
     pub(crate) fn frames(&self) -> usize {
-        self.channels[0].len()
+        self.timeline.frames
     }
 
     pub(crate) fn trim(&mut self, start: usize, end: usize) -> Result<(), &'static str> {
+        self.validate_selection(start, end)?;
+        if end - start != self.frames() {
+            let ranges = self.timeline.source_ranges(start..end).collect();
+            self.edit(Timeline {
+                frames: end - start,
+                ranges,
+            });
+        }
+        Ok(())
+    }
+
+    pub(crate) fn delete(&mut self, start: usize, end: usize) -> Result<(), &'static str> {
+        self.validate_selection(start, end)?;
+        let frames = self.frames() - (end - start);
+        if frames == 0 {
+            return Err("Deja al menos una muestra fuera de la selección.");
+        }
+        let ranges = self
+            .timeline
+            .source_ranges(0..start)
+            .chain(self.timeline.source_ranges(end..self.frames()))
+            .collect();
+        self.edit(Timeline { frames, ranges });
+        Ok(())
+    }
+
+    fn validate_selection(&self, start: usize, end: usize) -> Result<(), &'static str> {
         if start >= end || end > self.frames() {
             return Err("Selecciona un tramo válido.");
         }
-        for channel in &mut self.channels {
-            channel.copy_within(start..end, 0);
-            channel.truncate(end - start);
-        }
         Ok(())
+    }
+
+    fn edit(&mut self, timeline: Timeline) {
+        if self.history.len() == MAX_UNDO {
+            self.history.pop_front();
+        }
+        self.history
+            .push_back(std::mem::replace(&mut self.timeline, timeline));
+    }
+
+    pub(crate) fn can_undo(&self) -> bool {
+        !self.history.is_empty()
+    }
+
+    pub(crate) fn undo(&mut self) -> bool {
+        let Some(previous) = self.history.pop_back() else {
+            return false;
+        };
+        self.timeline = previous;
+        true
+    }
+
+    pub(crate) fn channel_segments(&self, index: usize) -> Option<impl Iterator<Item = &[f32]>> {
+        let channel = self.channels.get(index)?;
+        Some(
+            self.timeline
+                .ranges
+                .iter()
+                .map(|range| &channel[range.clone()]),
+        )
     }
 
     pub(crate) fn peaks(&self, columns: usize) -> Vec<f32> {
@@ -50,10 +139,12 @@ impl Audio {
             let next = ((column + 1) as u64 * frames as u64 / columns as u64) as usize;
             let end = next.max(start + 1);
             let (mut min, mut max) = (f32::INFINITY, f32::NEG_INFINITY);
-            for channel in &self.channels {
-                for &sample in &channel[start..end] {
-                    min = min.min(sample);
-                    max = max.max(sample);
+            for range in self.timeline.source_ranges(start..end) {
+                for channel in &self.channels {
+                    for &sample in &channel[range.clone()] {
+                        min = min.min(sample);
+                        max = max.max(sample);
+                    }
                 }
             }
             peaks.extend([min, max]);
@@ -94,11 +185,13 @@ impl Audio {
         wav.extend(b"data");
         wav.extend(data_len.to_le_bytes());
 
-        for frame in 0..self.frames() {
-            for channel in &self.channels {
-                let sample = channel[frame].clamp(-1.0, 1.0);
-                let scale = if sample < 0.0 { 32768.0 } else { 32767.0 };
-                wav.extend(((sample * scale) as i16).to_le_bytes());
+        for range in &self.timeline.ranges {
+            for frame in range.clone() {
+                for channel in &self.channels {
+                    let sample = channel[frame].clamp(-1.0, 1.0);
+                    let scale = if sample < 0.0 { 32768.0 } else { 32767.0 };
+                    wav.extend(((sample * scale) as i16).to_le_bytes());
+                }
             }
         }
         Ok(wav)
@@ -107,7 +200,7 @@ impl Audio {
 
 #[cfg(test)]
 mod tests {
-    use super::Audio;
+    use super::{Audio, MAX_UNDO};
 
     #[test]
     fn trims_the_same_frames_from_each_channel() {
@@ -119,12 +212,74 @@ mod tests {
         assert_eq!(audio.frames(), 4);
 
         audio.trim(1, 3).unwrap();
-        assert_eq!(audio.channels, [vec![0.25, 0.5], vec![-0.25, -0.5]]);
+        assert_eq!(
+            audio
+                .channel_segments(0)
+                .unwrap()
+                .flatten()
+                .copied()
+                .collect::<Vec<_>>(),
+            [0.25, 0.5]
+        );
+        assert_eq!(
+            audio
+                .channel_segments(1)
+                .unwrap()
+                .flatten()
+                .copied()
+                .collect::<Vec<_>>(),
+            [-0.25, -0.5]
+        );
         assert_eq!(audio.peaks(1), [-0.5, 0.5]);
         assert_eq!(
             audio.peaks(4),
             [-0.25, 0.25, -0.25, 0.25, -0.5, 0.5, -0.5, 0.5]
         );
+    }
+
+    #[test]
+    fn cuts_across_a_join_and_restores_stereo_samples_in_reverse_order() {
+        let mut audio = Audio::new(48_000, 6, 2).unwrap();
+        audio.channels[0].copy_from_slice(&[0.0, 0.125, 0.25, 0.375, 0.5, 0.625]);
+        audio.channels[1].copy_from_slice(&[0.0, -0.125, -0.25, -0.375, -0.5, -0.625]);
+        let original = audio.wav().unwrap();
+        let source = audio.channels[0].as_ptr();
+
+        assert!(audio.delete(0, 6).is_err());
+        assert!(!audio.can_undo());
+        audio.delete(2, 4).unwrap();
+        assert_eq!(audio.frames(), 4);
+        assert_eq!(audio.peaks(2), [-0.125, 0.125, -0.625, 0.625]);
+        let deleted = audio.wav().unwrap();
+        assert_eq!(
+            &deleted[44..],
+            [&original[44..52], &original[60..68]].concat()
+        );
+
+        audio.trim(1, 3).unwrap();
+        assert_eq!(
+            &audio.wav().unwrap()[44..],
+            [&original[48..52], &original[60..64]].concat()
+        );
+        assert_eq!(audio.channels[0].as_ptr(), source);
+        assert!(audio.undo());
+        assert_eq!(audio.wav().unwrap(), deleted);
+        assert!(audio.undo());
+        assert_eq!(audio.wav().unwrap(), original);
+        assert!(!audio.undo());
+    }
+
+    #[test]
+    fn keeps_twenty_steps_without_copying_source_audio() {
+        let mut audio = Audio::new(48_000, 100, 1).unwrap();
+        let source = audio.channels[0].as_ptr();
+        for _ in 0..MAX_UNDO + 3 {
+            audio.delete(1, 2).unwrap();
+        }
+        assert_eq!(audio.history.len(), MAX_UNDO);
+        assert_eq!(audio.channels[0].as_ptr(), source);
+        while audio.undo() {}
+        assert_eq!(audio.frames(), 97);
     }
 
     #[test]

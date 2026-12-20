@@ -31,12 +31,21 @@ mod browser {
             Ok(())
         }
 
-        pub fn channel(&self, index: usize) -> Result<Float32Array, JsError> {
-            self.0
-                .channels
-                .get(index)
-                .map(|channel| Float32Array::from(channel.as_slice()))
-                .ok_or_else(|| JsError::new("Canal inválido."))
+        pub fn copy_channel_to(&self, index: usize, target: &Float32Array) -> Result<(), JsError> {
+            let segments = self
+                .0
+                .channel_segments(index)
+                .ok_or_else(|| JsError::new("Canal inválido."))?;
+            if target.length() as usize != self.0.frames() {
+                return Err(JsError::new("La longitud del canal no coincide."));
+            }
+            let mut start = 0;
+            for samples in segments {
+                let end = start + samples.len() as u32;
+                target.subarray(start, end).copy_from(samples);
+                start = end;
+            }
+            Ok(())
         }
 
         #[wasm_bindgen(getter)]
@@ -46,6 +55,19 @@ mod browser {
 
         pub fn trim(&mut self, start: usize, end: usize) -> Result<(), JsError> {
             self.0.trim(start, end).map_err(JsError::new)
+        }
+
+        pub fn delete_selection(&mut self, start: usize, end: usize) -> Result<(), JsError> {
+            self.0.delete(start, end).map_err(JsError::new)
+        }
+
+        #[wasm_bindgen(getter)]
+        pub fn can_undo(&self) -> bool {
+            self.0.can_undo()
+        }
+
+        pub fn undo(&mut self) -> bool {
+            self.0.undo()
         }
 
         pub fn peaks(&self, columns: usize) -> Vec<f32> {
