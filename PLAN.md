@@ -49,6 +49,7 @@ AudioEdiThor comparte la familia de nombres con WebEdiThor. La versión anterior
 - **Audio largo.** En la prueba final, un WAV estéreo de 120 s tardó aproximadamente 4,2 s en cargar, incluida su transferencia a Chrome. Aplicar un fade tardó aproximadamente 0,15 s y se pudo deshacer.
 - **Paridad visual.** En Chrome, las capturas del editor original y de AudioEdiThor coincidieron debajo de la cabecera a 1534 y 375 px de ancho, con la onda vacía y con el mismo WAV cargado. La cabecera muestra el nombre AudioEdiThor.
 - **Apertura por doble clic.** Se abrió el `index.html` por `file://` en Firefox y Chrome con la red bloqueada. Se verificaron la fuente, la apertura desde el botón central, el recorte, la reproducción y la exportación WAV y MP3. En Firefox se repitió la comparación visual contra el original en escritorio y móvil, con coincidencia debajo de la cabecera.
+- **Duraciones.** La cabecera distingue el audio actual del original cuando cambian de duración. La selección muestra su longitud y sus límites con milisegundos. En Firefox se comprobó un recorte de 0,400 s contra la duración del WAV exportado y se verificaron Eliminar, Deshacer y abrir otro archivo.
 - **Pendiente de publicación.** Vercel CLI requiere volver a iniciar sesión. Confirmar el subdominio antes de asignarlo, realizar el despliegue y completar las comprobaciones de DNS, HTTPS e indexación.
 
 Actualizar las casillas y las verificaciones de este archivo en cada entrega.

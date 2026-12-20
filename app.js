@@ -15,6 +15,7 @@ let context;
 let monitorGain;
 let clip;
 let sampleRate;
+let originalFrames;
 let channelCount;
 let playbackBuffer;
 let filename;
@@ -41,10 +42,22 @@ function status(message, error = false) {
   ui.status.classList.toggle("is-error", error);
 }
 
-function formatTime(frames) {
-  const hundredths = Math.floor(frames / sampleRate * 100);
-  const seconds = (hundredths % 6000 / 100).toFixed(2);
-  return `${String(Math.floor(hundredths / 6000)).padStart(2, "0")}:${seconds.padStart(5, "0")}`;
+function formatTime(frames, decimals = 2) {
+  const unitsPerSecond = 10 ** decimals;
+  const unitsPerMinute = 60 * unitsPerSecond;
+  const units = Math.floor(frames * unitsPerSecond / sampleRate);
+  const minutes = String(Math.floor(units / unitsPerMinute)).padStart(2, "0");
+  const seconds = (units % unitsPerMinute / unitsPerSecond).toFixed(decimals);
+  return `${minutes}:${seconds.padStart(decimals + 3, "0")}`;
+}
+
+function formatDuration(frames) {
+  return frames > 0 && frames * 1000 < sampleRate ? "<0.001 s" : formatTime(frames, 3);
+}
+
+function updateDurationInfo() {
+  ui["info-duration"].textContent = formatDuration(clip.frames);
+  ui["original-info"].hidden = clip.frames === originalFrames;
 }
 
 function updateVolume() {
@@ -71,10 +84,11 @@ ui.volume.addEventListener("input", () => {
 function updateTimeline() {
   ui.position.max = clip.frames;
   ui.position.value = position;
-  ui.time.textContent = `${formatTime(position)} / ${formatTime(clip.frames)}`;
-  ui["info-duration"].textContent = formatTime(clip.frames);
+  const decimals = clip.frames < sampleRate ? 3 : 2;
+  const duration = decimals === 3 ? formatDuration(clip.frames) : formatTime(clip.frames);
+  ui.time.textContent = `${formatTime(position, decimals)} / ${duration}`;
   ui.selection.textContent = selection
-    ? `INICIO ${formatTime(selection.start)}  FIN ${formatTime(selection.end)}  DURACION ${formatTime(selection.end - selection.start)}`
+    ? `SELECCION ${formatDuration(selection.end - selection.start)} · ${formatTime(selection.start, 3)} – ${formatTime(selection.end, 3)}`
     : "Arrastra sobre la onda para seleccionar";
   const overlay = ui["selection-overlay"];
   overlay.hidden = !selection;
@@ -348,6 +362,8 @@ async function loadFile(file) {
     clip = nextClip;
     nextClip = undefined;
     sampleRate = decoded.sampleRate;
+    originalFrames = decoded.length;
+    ui["original-duration"].textContent = formatDuration(originalFrames);
     channelCount = decoded.numberOfChannels;
     playbackBuffer = decoded;
     filename = file.name;
@@ -368,6 +384,7 @@ async function loadFile(file) {
     for (const control of effectControls) control.disabled = false;
     ui.stop.disabled = true;
     status("Audio cargado OK");
+    updateDurationInfo();
     update();
   } catch (error) {
     if (request === loadRequest) status(`No se pudo abrir el audio. ${error.message}`, true);
@@ -582,6 +599,7 @@ function applyEdit(edit, { nextPosition = 0, keepSelection = false } = {}) {
     position = Math.min(keepSelection ? position : nextPosition, clip.frames);
     ui.stop.disabled = position === 0;
     status(message);
+    updateDurationInfo();
     update();
   } catch (error) {
     status(`No se pudo editar el audio. ${error.message}`, true);
