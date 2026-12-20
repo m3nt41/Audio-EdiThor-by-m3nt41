@@ -1,6 +1,8 @@
 use std::{collections::VecDeque, ops::Range};
 
 const MAX_UNDO: usize = 20;
+const UNDO_SAMPLE_BUDGET: u64 = 128 * 1024 * 1024;
+const NORMALIZE_TARGET: f32 = 0.99;
 
 struct Timeline {
     frames: usize,
@@ -27,11 +29,31 @@ impl Timeline {
     }
 }
 
+enum UndoStep {
+    Ranges(Timeline),
+    Samples {
+        timeline: Timeline,
+        channels: Vec<Vec<f32>>,
+    },
+}
+
+impl UndoStep {
+    fn sample_bytes(&self) -> u64 {
+        match self {
+            Self::Ranges(_) => 0,
+            Self::Samples { channels, .. } => {
+                channels.len() as u64 * channels[0].len() as u64 * size_of::<f32>() as u64
+            }
+        }
+    }
+}
+
 pub(crate) struct Audio {
     sample_rate: u32,
     pub(crate) channels: Vec<Vec<f32>>,
     timeline: Timeline,
-    history: VecDeque<Timeline>,
+    history: VecDeque<UndoStep>,
+    history_sample_bytes: u64,
 }
 
 impl Audio {
@@ -60,6 +82,7 @@ impl Audio {
                 ranges: std::iter::once(0..frames).collect(),
             },
             history: VecDeque::with_capacity(MAX_UNDO),
+            history_sample_bytes: 0,
         })
     }
 
@@ -102,11 +125,22 @@ impl Audio {
     }
 
     fn edit(&mut self, timeline: Timeline) {
-        if self.history.len() == MAX_UNDO {
-            self.history.pop_front();
+        let previous = std::mem::replace(&mut self.timeline, timeline);
+        self.remember(UndoStep::Ranges(previous));
+    }
+
+    fn remember(&mut self, step: UndoStep) {
+        let bytes = step.sample_bytes();
+        let budget = UNDO_SAMPLE_BUDGET.max(bytes);
+        while self.history.len() == MAX_UNDO
+            || (bytes > 0 && self.history_sample_bytes + bytes > budget)
+        {
+            if let Some(oldest) = self.history.pop_front() {
+                self.history_sample_bytes -= oldest.sample_bytes();
+            }
         }
-        self.history
-            .push_back(std::mem::replace(&mut self.timeline, timeline));
+        self.history_sample_bytes += bytes;
+        self.history.push_back(step);
     }
 
     pub(crate) fn can_undo(&self) -> bool {
@@ -117,8 +151,98 @@ impl Audio {
         let Some(previous) = self.history.pop_back() else {
             return false;
         };
-        self.timeline = previous;
+        self.history_sample_bytes -= previous.sample_bytes();
+        match previous {
+            UndoStep::Ranges(timeline) => self.timeline = timeline,
+            UndoStep::Samples { timeline, channels } => {
+                self.timeline = timeline;
+                self.channels = channels;
+            }
+        }
         true
+    }
+
+    pub(crate) fn fade(
+        &mut self,
+        start: usize,
+        end: usize,
+        fade_in: bool,
+    ) -> Result<(), &'static str> {
+        self.validate_selection(start, end)?;
+        let length = (end - start) as f32;
+        self.process(start..end, |sample, offset| {
+            let fraction = offset as f32 / length;
+            sample * if fade_in { fraction } else { 1.0 - fraction }
+        })
+    }
+
+    pub(crate) fn normalize(&mut self) -> Result<bool, &'static str> {
+        let peak = self
+            .channels
+            .iter()
+            .flat_map(|channel| {
+                self.timeline
+                    .ranges
+                    .iter()
+                    .flat_map(move |range| &channel[range.clone()])
+            })
+            .fold(0.0_f32, |peak, sample| peak.max(sample.abs()));
+        if peak == 0.0 {
+            return Err("El audio está en silencio.");
+        }
+        let gain = NORMALIZE_TARGET / peak;
+        if (gain - 1.0).abs() < 0.001 {
+            return Ok(false);
+        }
+        self.process(0..self.frames(), |sample, _| {
+            sample / peak * NORMALIZE_TARGET
+        })?;
+        Ok(true)
+    }
+
+    pub(crate) fn gain(
+        &mut self,
+        start: usize,
+        end: usize,
+        db: f32,
+    ) -> Result<usize, &'static str> {
+        self.validate_selection(start, end)?;
+        if !(-48.0..=24.0).contains(&db) || db == 0.0 {
+            return Err("Escribe una ganancia entre −48 y +24 dB distinta de cero.");
+        }
+        let gain = 10.0_f32.powf(db / 20.0);
+        let mut clipped = 0;
+        self.process(start..end, |sample, _| {
+            let value = sample * gain;
+            clipped += usize::from(value.abs() > 1.0);
+            value.clamp(-1.0, 1.0)
+        })?;
+        Ok(clipped)
+    }
+
+    fn process(
+        &mut self,
+        range: Range<usize>,
+        mut transform: impl FnMut(f32, usize) -> f32,
+    ) -> Result<(), &'static str> {
+        let mut result = Self::new(self.sample_rate, self.frames(), self.channels.len())?;
+        for (source, destination) in self.channels.iter().zip(&mut result.channels) {
+            let samples = self
+                .timeline
+                .ranges
+                .iter()
+                .flat_map(|range| &source[range.clone()]);
+            for (target, sample) in destination.iter_mut().zip(samples) {
+                *target = *sample;
+            }
+            for (offset, sample) in destination[range.clone()].iter_mut().enumerate() {
+                *sample = transform(*sample, offset);
+            }
+        }
+        let channels = std::mem::replace(&mut self.channels, result.channels);
+        let timeline = std::mem::replace(&mut self.timeline, result.timeline);
+        self.remember(UndoStep::Samples { timeline, channels });
+        Ok(())
     }
 
     pub(crate) fn channel_segments(&self, index: usize) -> Option<impl Iterator<Item = &[f32]>> {
@@ -200,7 +324,7 @@ impl Audio {
 
 #[cfg(test)]
 mod tests {
-    use super::{Audio, MAX_UNDO};
+    use super::{Audio, MAX_UNDO, NORMALIZE_TARGET};
 
     #[test]
     fn trims_the_same_frames_from_each_channel() {
@@ -280,6 +404,30 @@ mod tests {
         assert_eq!(audio.channels[0].as_ptr(), source);
         while audio.undo() {}
         assert_eq!(audio.frames(), 97);
+    }
+
+    #[test]
+    fn effects_follow_the_edited_timeline_and_undo_restores_the_source() {
+        let mut audio = Audio::new(48_000, 6, 1).unwrap();
+        audio.channels[0].copy_from_slice(&[0.5, 0.5, 0.9, 0.9, 0.5, 0.5]);
+        let original = audio.wav().unwrap();
+        audio.delete(2, 4).unwrap();
+        audio.fade(1, 3, true).unwrap();
+        assert_eq!(audio.channels[0], [0.5, 0.0, 0.25, 0.5]);
+        audio.fade(2, 4, false).unwrap();
+        assert_eq!(audio.channels[0], [0.5, 0.0, 0.25, 0.25]);
+
+        assert_eq!(audio.gain(0, 3, 13.0).unwrap(), 2);
+        assert_eq!(audio.channels[0], [1.0, 0.0, 1.0, 0.25]);
+        assert!(audio.normalize().unwrap());
+        assert_eq!(audio.peaks(1), [0.0, NORMALIZE_TARGET]);
+        assert!(!audio.normalize().unwrap());
+        assert!(audio.history_sample_bytes > 0);
+        for _ in 0..5 {
+            assert!(audio.undo());
+        }
+        assert_eq!(audio.history_sample_bytes, 0);
+        assert_eq!(audio.wav().unwrap(), original);
     }
 
     #[test]

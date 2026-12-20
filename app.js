@@ -10,6 +10,7 @@ const cursorColor = palette.getPropertyValue("--pink").trim();
 
 let AudioClip;
 let context;
+let monitorGain;
 let clip;
 let sampleRate;
 let channelCount;
@@ -21,6 +22,8 @@ let drag;
 let playback;
 let animation;
 let loadRequest = 0;
+const volumeKey = "audioedithor-listening-volume";
+const effectControls = [ui["fade-in"], ui["fade-out"], ui.normalize, ui["gain-db"], ui["gain-submit"]];
 
 function status(message, error = false) {
   ui.status.textContent = message;
@@ -32,6 +35,27 @@ function formatTime(frames) {
   const seconds = (hundredths % 6000 / 100).toFixed(2);
   return `${Math.floor(hundredths / 6000)}:${seconds.padStart(5, "0")}`;
 }
+
+function updateVolume() {
+  const percent = Number(ui.volume.value);
+  ui["volume-value"].textContent = `${percent}%`;
+  if (monitorGain) {
+    monitorGain.gain.setTargetAtTime((percent / 100) ** 2, context.currentTime, .015);
+  }
+}
+
+try {
+  const savedVolume = localStorage.getItem(volumeKey);
+  if (savedVolume !== null) ui.volume.value = savedVolume;
+} catch { /* El volumen sigue disponible durante la sesión. */ }
+updateVolume();
+
+ui.volume.addEventListener("input", () => {
+  updateVolume();
+  try {
+    localStorage.setItem(volumeKey, ui.volume.value);
+  } catch { /* El volumen sigue disponible durante la sesión. */ }
+});
 
 function updateTimeline() {
   ui.position.max = clip.frames;
@@ -131,7 +155,7 @@ async function togglePlayback() {
       : (position < end ? position : 0);
     const source = context.createBufferSource();
     source.buffer = playbackBuffer;
-    source.connect(context.destination);
+    source.connect(monitorGain);
     source.onended = () => {
       if (playback?.source !== source) return;
       playback = undefined;
@@ -164,7 +188,12 @@ async function loadFile(file) {
   let nextClip;
 
   try {
-    context ??= new AudioContext();
+    if (!context) {
+      context = new AudioContext();
+      monitorGain = context.createGain();
+      monitorGain.gain.value = (Number(ui.volume.value) / 100) ** 2;
+      monitorGain.connect(context.destination);
+    }
     const decoded = await context.decodeAudioData(await file.arrayBuffer());
     if (request !== loadRequest) return;
     nextClip = new AudioClip(decoded.sampleRate, decoded.length, decoded.numberOfChannels);
@@ -190,6 +219,7 @@ async function loadFile(file) {
     ui.empty.hidden = true;
     dropZone.classList.add("loaded");
     ui.play.disabled = ui.export.disabled = ui.position.disabled = false;
+    for (const control of effectControls) control.disabled = false;
     ui.stop.disabled = true;
     status("Arrastra sobre la onda para seleccionar un tramo.");
     update();
@@ -278,18 +308,24 @@ document.addEventListener("keydown", event => {
     update();
   }
   if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey &&
-      event.key.toLowerCase() === "z" && !ui.undo.disabled) {
+      event.key.toLowerCase() === "z" && !event.target.closest("input[type=number]") &&
+      !ui.undo.disabled) {
     event.preventDefault();
     ui.undo.click();
   }
 });
 
-function applyEdit(edit, message, nextPosition = 0) {
+function applyEdit(edit, { nextPosition = 0, keepSelection = false } = {}) {
   try {
+    const message = edit();
+    if (message === false) {
+      status("El audio ya está normalizado.");
+      return;
+    }
     stopPlayback();
-    edit();
-    playbackBuffer = peaks = selection = undefined;
-    position = Math.min(nextPosition, clip.frames);
+    playbackBuffer = peaks = undefined;
+    if (!keepSelection) selection = undefined;
+    position = Math.min(keepSelection ? position : nextPosition, clip.frames);
     ui.stop.disabled = position === 0;
     status(message);
     update();
@@ -300,15 +336,53 @@ function applyEdit(edit, message, nextPosition = 0) {
 
 ui.trim.addEventListener("click", () => {
   if (!selection) return;
-  applyEdit(() => clip.trim(selection.start, selection.end), "Se conservó el tramo seleccionado.");
+  applyEdit(() => {
+    clip.trim(selection.start, selection.end);
+    return "Se conservó el tramo seleccionado.";
+  });
 });
 ui.delete.addEventListener("click", () => {
   if (!selection) return;
-  applyEdit(() => clip.delete_selection(selection.start, selection.end), "Se eliminó el tramo seleccionado.", selection.start);
+  applyEdit(() => {
+    clip.delete_selection(selection.start, selection.end);
+    return "Se eliminó el tramo seleccionado.";
+  }, { nextPosition: selection.start });
 });
 ui.undo.addEventListener("click", () => {
   if (!clip?.can_undo) return;
-  applyEdit(() => clip.undo(), "Se deshizo la última edición.");
+  applyEdit(() => {
+    clip.undo();
+    return "Se deshizo la última edición.";
+  });
+});
+
+function applyFade(fadeIn) {
+  const length = Math.min(clip.frames, sampleRate * 2);
+  const start = selection?.start ?? (fadeIn ? 0 : clip.frames - length);
+  const end = selection?.end ?? (fadeIn ? length : clip.frames);
+  const label = fadeIn ? "Fade in" : "Fade out";
+  applyEdit(() => {
+    clip.fade(start, end, fadeIn);
+    return `${label} aplicado.`;
+  }, { keepSelection: true });
+}
+
+ui["fade-in"].addEventListener("click", () => applyFade(true));
+ui["fade-out"].addEventListener("click", () => applyFade(false));
+ui.normalize.addEventListener("click", () => {
+  applyEdit(() => clip.normalize() && "Se normalizó el audio completo.", { keepSelection: true });
+});
+ui.gain.addEventListener("submit", event => {
+  event.preventDefault();
+  if (!clip) return;
+  const db = ui["gain-db"].valueAsNumber;
+  const label = `Ganancia ${db > 0 ? "+" : ""}${db} dB`;
+  applyEdit(() => {
+    const clipped = clip.gain(selection?.start ?? 0, selection?.end ?? clip.frames, db);
+    return clipped
+      ? `${label}: ${clipped} muestras saturadas.`
+      : `${label} aplicada.`;
+  }, { keepSelection: true });
 });
 
 ui.export.addEventListener("click", () => {

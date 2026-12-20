@@ -3,8 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Abre, escucha y recorta audio en tu navegador.">
-  <title>AudioEdiThor</title>
+  <meta name="description" content="Recorta audio, aplica fades, normaliza el volumen y exporta a WAV con AudioEdiThor. Edita en el navegador sin subir archivos.">
+  <title>AudioEdiThor | Editor de audio online</title>
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="AudioEdiThor">
+  <meta property="og:title" content="AudioEdiThor | Editor de audio online">
+  <meta property="og:description" content="Recorta audio y exporta a WAV desde el navegador, sin subir archivos.">
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
   <link rel="icon" href="./favicon.ico" sizes="32x32">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -34,6 +38,16 @@
         <button id="trim" type="button" disabled>Conservar selección</button>
         <button id="delete" class="danger" type="button" disabled>Eliminar selección</button>
       </div>
+      <div class="button-group toolbar" role="group" aria-label="Efectos">
+        <button id="fade-in" type="button" disabled>Fade in</button>
+        <button id="fade-out" type="button" disabled>Fade out</button>
+        <button id="normalize" type="button" disabled>Normalizar</button>
+        <form class="gain-control" id="gain">
+          <label for="gain-db">Ganancia (dB)</label>
+          <input id="gain-db" type="number" min="-48" max="24" step="any" value="3" required disabled>
+          <button id="gain-submit" type="submit" disabled>Aplicar</button>
+        </form>
+      </div>
       <div class="stage">
         <div class="track" id="drop-zone">
           <canvas id="wave" role="img" aria-label="Forma de onda del audio"></canvas>
@@ -46,10 +60,14 @@
           <button id="play" class="primary" type="button" disabled>Reproducir</button>
           <button id="stop" class="pink" type="button" disabled>Detener</button>
           <output id="time" for="position">0:00.00 / 0:00.00</output>
+          <label class="listening-volume">Escucha <input id="volume" type="range" min="0" max="100" value="100">
+            <output id="volume-value" for="volume">100%</output>
+          </label>
         </div>
         <span id="selection">Sin selección</span>
       </div>
       <p id="status" role="status">Cargando el motor de audio…</p>
+      <p class="editor-description">Recorta y edita audio en tu navegador. Exporta a WAV sin subir tus archivos.</p>
     </section>
   </main>
 </body>

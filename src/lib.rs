@@ -70,6 +70,18 @@ mod browser {
             self.0.undo()
         }
 
+        pub fn fade(&mut self, start: usize, end: usize, fade_in: bool) -> Result<(), JsError> {
+            self.0.fade(start, end, fade_in).map_err(JsError::new)
+        }
+
+        pub fn normalize(&mut self) -> Result<bool, JsError> {
+            self.0.normalize().map_err(JsError::new)
+        }
+
+        pub fn gain(&mut self, start: usize, end: usize, db: f32) -> Result<usize, JsError> {
+            self.0.gain(start, end, db).map_err(JsError::new)
+        }
+
         pub fn peaks(&self, columns: usize) -> Vec<f32> {
             self.0.peaks(columns)
         }
