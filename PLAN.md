@@ -32,7 +32,8 @@ AudioEdiThor comparte la familia de nombres con WebEdiThor. La versión anterior
 - [x] Verificar que la portada de producción responde con HTTP 200, permite el rastreo y no lleva `noindex`.
 - [x] Comprobar el canonical y la imagen de Open Graph en el despliegue.
 - [x] Configurar la redirección permanente desde la URL anterior de Vercel para la portada y las rutas internas.
-- [ ] Verificar la propiedad en Google Search Console e inspeccionar y solicitar la indexación de la portada. Añadir sitemap si hay más páginas públicas que descubrir. Revisar después el estado de indexación. [Guía de Google Search Central](https://developers.google.com/search/docs/fundamentals/seo-starter-guide)
+- [x] Inspeccionar la portada y solicitar su indexación desde la propiedad de dominio en Google Search Console.
+- [ ] Confirmar que la portada entra en el Índice de Google. Considerar un sitemap si hay más páginas públicas que descubrir. [Guía de Google Search Central](https://developers.google.com/search/docs/fundamentals/seo-starter-guide)
 
 ## Hito 4 · App instalable
 
@@ -40,6 +41,11 @@ AudioEdiThor comparte la familia de nombres con WebEdiThor. La versión anterior
 - [x] Guardar localmente Wasm, fuente, codificador y recursos de la app. Se verificó una recarga sin conexión seguida de recorte y exportación a WAV y MP3.
 
 - [x] Abrir el `index.html` directamente mediante `file://`, con el motor, la fuente y el codificador MP3 incorporados en el paquete portátil.
+
+## Para más adelante
+
+- [ ] **Desplazamiento y cortes precisos.** Revisar el salto al pulsar la pista de la barra inferior y el arrastre del deslizador en audios cortos y largos, con varios niveles de zoom. Mantener los límites de la selección al desplazar la vista. Evaluar un ajuste fino de ambos bordes por teclado o tiempo exacto y comprobar si la onda o la regla necesitan más detalle con zoom alto. Verificar el corte exportado en muestras.
+- [ ] **Versión en inglés.** Esperar a que se indexe la portada en español. Después, preparar la interfaz, los mensajes, las instrucciones y los metadatos de la versión inglesa, incluido su uso sin conexión.
 
 ## Seguimiento
 
@@ -51,6 +57,6 @@ AudioEdiThor comparte la familia de nombres con WebEdiThor. La versión anterior
 - **Paridad visual.** En Chrome, las capturas del editor original y de AudioEdiThor coincidieron debajo de la cabecera a 1534 y 375 px de ancho, con la onda vacía y con el mismo WAV cargado. La cabecera muestra el nombre AudioEdiThor.
 - **Apertura por doble clic.** Se abrió el `index.html` por `file://` en Firefox y Chrome con la red bloqueada. Se verificaron la fuente, la apertura desde el botón central, el recorte, la reproducción y la exportación WAV y MP3. En Firefox se repitió la comparación visual contra el original en escritorio y móvil, con coincidencia debajo de la cabecera.
 - **Duraciones.** La cabecera distingue el audio actual del original cuando cambian de duración. La selección muestra su longitud y sus límites con milisegundos. En Firefox se comprobó un recorte de 0,400 s contra la duración del WAV exportado y se verificaron Eliminar, Deshacer y abrir otro archivo.
-- **Indexación.** Pendiente de verificar la propiedad y solicitar la indexación en Google Search Console.
+- **Indexación.** La prueba en tiempo real de Search Console confirmó que la portada se puede indexar y la solicitud quedó enviada. Pendiente de confirmar su inclusión en el índice.
 
 Actualizar las casillas y las verificaciones de este archivo en cada entrega.
