@@ -10,7 +10,7 @@ Descarga o clona el repositorio, extrae el ZIP si corresponde y haz doble clic e
 
 ### Navegador · sitio web o dominio propio
 
-Cuando el editor esté publicado, abre su URL y guárdala como marcador si quieres volver desde el navegador. Se puede alojar en un dominio o subdominio propio. Para publicar tu propia copia, consulta [Publicar el sitio](#publicar-el-sitio).
+Cuando el editor esté publicado, abre su URL y guárdala como marcador si quieres volver desde el navegador.
 
 ### App instalable · PWA
 
@@ -40,12 +40,6 @@ Abre [localhost:5500](http://127.0.0.1:5500). `npm run build` genera `dist/` par
 - [index.html](index.html), [style.css](style.css) y [app.js](app.js) contienen la interfaz, los controles y la reproducción con Web Audio.
 - [src/audio.rs](src/audio.rs) contiene operaciones como el recorte, los efectos y la exportación WAV. [src/lib.rs](src/lib.rs) conecta el motor Rust con WebAssembly.
 - [mp3-worker.js](mp3-worker.js) codifica MP3 en segundo plano. [sw.js](sw.js) se encarga de los recursos que usa la app sin conexión.
-
-## Publicar el sitio
-
-El contenido de `dist/` se puede servir en un alojamiento estático con HTTPS. En Vercel, importa el repositorio y usa el [vercel.json](vercel.json) incluido, que instala las dependencias, ejecuta el build y publica esa carpeta.
-
-Al conectar el dominio definitivo, configura `SITE_URL` en el entorno de producción con la raíz HTTPS, por ejemplo `https://audio.tudominio.com/`. El build usa esa dirección para generar la URL canónica y los metadatos de la imagen al compartir.
 
 ## Créditos
 
