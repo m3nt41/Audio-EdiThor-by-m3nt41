@@ -6,6 +6,12 @@
   "outputDirectory": "dist",
   "redirects": [
     {
+      "source": "/",
+      "has": [{ "type": "host", "value": "audio-edithor-by-m3nt41.vercel.app" }],
+      "destination": "https://audioedithor.m3nt41.com/",
+      "permanent": true
+    },
+    {
       "source": "/:path*",
       "has": [{ "type": "host", "value": "audio-edithor-by-m3nt41.vercel.app" }],
       "destination": "https://audioedithor.m3nt41.com/:path*",

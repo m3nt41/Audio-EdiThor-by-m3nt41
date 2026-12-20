@@ -30,7 +30,8 @@ AudioEdiThor comparte la familia de nombres con WebEdiThor. La versión anterior
 - [x] Título descriptivo, descripción, Open Graph básico y texto en el HTML que explica qué hace el editor y dónde se procesa el audio.
 - [x] Generar canonical, URL de Open Graph e imagen absoluta. El build toma el dominio de producción que informa Vercel y permite definirlo explícitamente con `SITE_URL`. [Variables de sistema de Vercel](https://vercel.com/docs/environment-variables/system-environment-variables)
 - [x] Verificar que la portada de producción responde con HTTP 200, permite el rastreo y no lleva `noindex`.
-- [ ] Comprobar en el despliegue el canonical, la imagen de Open Graph y la redirección permanente de la URL anterior de Vercel.
+- [x] Comprobar el canonical y la imagen de Open Graph en el despliegue.
+- [x] Configurar la redirección permanente desde la URL anterior de Vercel para la portada y las rutas internas.
 - [ ] Verificar la propiedad en Google Search Console e inspeccionar y solicitar la indexación de la portada. Añadir sitemap si hay más páginas públicas que descubrir. Revisar después el estado de indexación. [Guía de Google Search Central](https://developers.google.com/search/docs/fundamentals/seo-starter-guide)
 
 ## Hito 4 · App instalable
