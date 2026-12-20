@@ -2,6 +2,8 @@
 
 Editor de audio 8-bit para recortar archivos, aplicar efectos y exportar a WAV de 16 bits o MP3 a 128, 192 y 320 kbps. El audio se procesa en tu dispositivo.
 
+![AudioEdiThor con un archivo estéreo abierto y su forma de onda en el editor](docs/audioedithor.png)
+
 ## Formas de usarlo
 
 ### Doble clic · edición portátil
